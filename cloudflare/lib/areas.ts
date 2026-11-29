@@ -63,7 +63,7 @@ export async function areaPage(deal: "rent" | "sale", parts: string[]): Promise<
     image: list[0]?.image_urls?.[0],
     noindex: list.length === 0,
     body: `<h1>${esc(h1)}</h1><p>${esc(intro)}</p>
-<p><a class="btn" href="/">Search on the map in Zumi</a></p>
+<p><a class="btn" href="/?app=1">Search on the map in Zumi</a></p>
 <p class="chips"><a href="${base}">All ${verb === "rent" ? "rentals" : "for sale"}</a>${filters.map((x) =>
       `<a href="${base}/${x}">${esc(x.replace(/-/g, " "))}</a>`).join("")}</p>
 <div class="grid">${list.map(card).join("")}</div>

@@ -116,7 +116,7 @@ h1{color:#245045;font-size:30px;line-height:1.2;margin:8px 0 6px}h2{color:#24504
 .chips a{display:inline-block;background:#E8EFEA;color:#245045;text-decoration:none;padding:6px 12px;border-radius:14px;margin:0 6px 8px 0;font-size:14px}
 footer{margin-top:40px;font-size:14px}
 </style></head><body><main>
-<header><a class="logo" href="/">ZUMI</a><a class="btn" href="/">Open Zumi</a></header>
+<header><a class="logo" href="/">ZUMI</a><a class="btn" href="/?app=1">Open Zumi</a></header>
 ${o.body}
 <footer class="muted"><a href="/">Zumi</a> — homes to rent and buy in Zambia · <a href="/agents">For agents</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></footer>
 </main></body></html>`,

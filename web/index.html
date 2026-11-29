@@ -92,6 +92,8 @@
   <script>
     setTimeout(function () { var l = document.getElementById('zumi-loading'); if (l) l.className = 'is-slow'; }, 6000);
     window.addEventListener('flutter-first-frame', function () {
+      // приложение открылось и теперь в кэше браузера — со следующего раза «/» сразу открывает его, без лёгкой главной
+      try { document.cookie = 'zumi_app=1; path=/; max-age=31536000; samesite=lax; secure'; } catch (e) {}
       var l = document.getElementById('zumi-loading');
       if (!l) return;
       l.style.opacity = '0';
