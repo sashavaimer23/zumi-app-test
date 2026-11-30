@@ -103,20 +103,26 @@ ${o.jsonld ? `<script type="application/ld+json">${JSON.stringify(o.jsonld).repl
 <style>
 body{margin:0;background:#FBF7F2;color:#1F2A26;font:16px/1.55 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
 main{max-width:980px;margin:0 auto;padding:18px 16px 60px}
-a{color:#C9583A}header{display:flex;justify-content:space-between;align-items:center;padding:6px 0 14px}
-.logo{color:#245045;font-weight:800;letter-spacing:3px;text-decoration:none;font-size:22px}
+a{color:#C9583A}
+.top{background:linear-gradient(135deg,#1E4A3F 0%,#2F6B5B 60%,#3E7A68 100%)}
+.top header{max-width:980px;margin:0 auto;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+.logo{color:#fff;font-weight:800;letter-spacing:4px;text-decoration:none;font-size:17px;opacity:.92}
+.nav{display:flex;gap:16px;align-items:center}.nav a{color:#fff;text-decoration:none;font-weight:600;font-size:14px;opacity:.9}
 .btn{display:inline-block;background:#F07A5A;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:24px}
 h1{color:#245045;font-size:30px;line-height:1.2;margin:8px 0 6px}h2{color:#245045;font-size:20px;margin:28px 0 10px}
 .muted{color:#6E7A74}.price{color:#245045;font-weight:800;font-size:24px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
-.card{background:#fff;border-radius:18px;overflow:hidden;text-decoration:none;color:inherit;display:block}
-.card img{width:100%;height:180px;object-fit:cover;background:#EDE7DF;display:block}
-.card div{padding:12px 14px}.card b{color:#245045;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:#fff;border-radius:18px;overflow:hidden;text-decoration:none;color:inherit;display:block;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card .ph{position:relative;aspect-ratio:4/3;background:#EDE7DF}
+.card img{width:100%;height:100%;object-fit:cover;display:block}
+.card .deal{position:absolute;left:10px;top:10px;background:#fff;color:#245045;font-weight:700;font-size:12px;padding:3px 9px;border-radius:10px}
+.card .tx{padding:11px 13px 13px}.card b{color:#245045;font-size:18px}.card .t{margin:2px 0;font-size:15px}
+.card .muted{font-size:13.5px}
+@media(max-width:560px){.grid{grid-template-columns:1fr 1fr;gap:10px}.card{border-radius:14px}.card b{font-size:15px}.card .t{font-size:13.5px;line-height:1.3}.card .tx{padding:8px 10px 10px}.card .deal{font-size:11px;left:7px;top:7px;padding:2px 7px}.card .muted{font-size:12.5px}h1{font-size:26px}}
 .hero{width:100%;max-height:460px;object-fit:cover;border-radius:18px;background:#EDE7DF}
 .chips a{display:inline-block;background:#E8EFEA;color:#245045;text-decoration:none;padding:6px 12px;border-radius:14px;margin:0 6px 8px 0;font-size:14px}
 footer{margin-top:40px;font-size:14px}
-</style></head><body><main>
-<header><a class="logo" href="/">ZUMI</a><a class="btn" href="/?app=1">Open Zumi</a></header>
+</style></head><body><div class="top"><header><a class="logo" href="/">ZUMI</a><div class="nav"><a href="/agents">For agents</a><a href="/?app=1">Open app</a></div></header></div><main>
 ${o.body}
 <footer class="muted"><a href="/">Zumi</a> — homes to rent and buy in Zambia · <a href="/agents">For agents</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></footer>
 </main></body></html>`,
@@ -126,8 +132,10 @@ ${o.body}
 
 export function card(p: Listing) {
   const pic = img(p.thumb_urls?.[0] ?? p.image_urls?.[0]);
-  return `<a class="card" href="/l/${p.id}">${pic ? `<img src="${esc(pic)}" alt="${esc(headline(p))}" loading="lazy">` : "<img alt=''>"}
-<div><b>${esc(priceLine(p))}</b><br>${esc(p.title)}<br><span class="muted">${esc(specs(p))}${p.area_name ? ` · ${esc(p.area_name)}` : ""}</span></div></a>`;
+  const sp = specs(p);
+  return `<a class="card" href="/l/${p.id}"><div class="ph">${pic ? `<img src="${esc(pic)}" alt="${esc(headline(p))}" loading="lazy" decoding="async">` : ""}
+<span class="deal">${p.deal_type === "rent" ? "For rent" : "For sale"}</span></div>
+<div class="tx"><b>${esc(priceLine(p))}</b><div class="t">${esc(p.title)}</div>${sp ? `<div class="muted">${esc(sp)}</div>` : ""}${p.area_name ? `<div class="muted">${esc(p.area_name)}</div>` : ""}</div></a>`;
 }
 
 export const notFound = () => {

@@ -58,7 +58,7 @@ ${isDemo(c) ? `<p class="note">Example catalogue with sample homes · <a href="/
 ${seg || typeBtns ? `<div class="filters">${seg}${typeBtns}</div>` : ""}
 ${items.length ? `<div class="grid" id="g">${items.map((p) => itemCard(p, slug)).join("")}</div>`
     : `<div class="empty" style="margin-top:18px">No properties available right now — message ${esc(first)} to ask what is coming up.</div>`}
-<div class="foot">Never pay before you have seen the property in person.<br>
+<div class="foot">Never pay a deposit or viewing fee before you see the house and the agreement.<br>
 <a href="mailto:support@zumihome.com?subject=${encodeURIComponent(`Report: ${url}`)}">Report this catalogue</a><br>
 <a class="made" href="/agents">Agent? Make your free catalogue on Zumi</a></div>
 </div>

@@ -44,7 +44,7 @@ function render(p: Item, c: Catalog | null, catSlug: string | null, more: Item[]
   const facts = [
     p.bedrooms ? `${p.bedrooms} ${p.bedrooms === 1 ? "bedroom" : "bedrooms"}` : "",
     p.bathrooms ? `${p.bathrooms} ${p.bathrooms === 1 ? "bathroom" : "bathrooms"}` : "",
-    p.area_sqm ? `${Math.round(p.area_sqm)} m²` : "", p.area_name ?? "",
+    p.area_sqm ? `${Math.round(p.area_sqm)} m²` : "",
     p.advance_months && p.deal_type === "rent" ? `${p.advance_months} ${p.advance_months === 1 ? "month" : "months"} upfront` : "",
     p.units_total && p.units_total > 1 ? `${p.units_available ?? 1} of ${p.units_total} units free` : "",
   ].filter(Boolean);
@@ -70,7 +70,7 @@ ${facts.length ? `<div class="facts" style="margin-top:12px">${facts.map((f) => 
 ${p.description ? `<h2>About this ${esc(typeName(p.property_type))}</h2><p style="margin:0">${esc(p.description).replace(/\n/g, "<br>")}</p>` : ""}
 ${am.length ? `<h2>Power, water and amenities</h2><div class="facts">${am.map((a) => `<span>${esc(a)}</span>`).join("")}</div>` : ""}
 ${who}
-<div class="safe">Never pay a deposit or viewing fee before you have seen the property in person.</div>
+<div class="safe">Never pay a deposit or viewing fee before you see the house and the agreement.</div>
 ${more.length ? `<h2>More ${esc(typeName(p.property_type, true))} to ${deal} in ${esc(p.area_name)}</h2><div class="grid">${more.map((m) => itemCard(m)).join("")}</div>` : ""}
 <div class="foot">
 <a class="made" href="${esc(app)}">See map, save and more homes on Zumi</a><br><br>

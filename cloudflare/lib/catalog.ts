@@ -156,7 +156,7 @@ export function itemCard(p: Item, slug?: string) {
 <div class="ph">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ""}
 <span class="deal">${p.deal_type === "rent" ? "For rent" : "For sale"}</span>${n > 1 ? `<span class="n">${n} photos</span>` : ""}</div>
 <div class="tx"><b>${esc(priceLine(p))}</b><div class="t">${esc(p.title)}</div>
-<div class="mut">${esc([specs(p), p.area_name].filter(Boolean).join(" · "))}</div>
+${specs(p) ? `<div class="mut">${esc(specs(p))}</div>` : ""}${p.area_name ? `<div class="mut">${esc(p.area_name)}</div>` : ""}
 ${tags.length ? `<div class="tags">${tags.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}</div></a>`;
 }
 
