@@ -130,6 +130,9 @@ export function card(p: Listing) {
 <div><b>${esc(priceLine(p))}</b><br>${esc(p.title)}<br><span class="muted">${esc(specs(p))}${p.area_name ? ` · ${esc(p.area_name)}` : ""}</span></div></a>`;
 }
 
-export const notFound = () =>
-  page({ title: "Not found — Zumi", description: "This page is not available.", url: SITE, noindex: true,
+export const notFound = () => {
+  // настоящий 404, чтобы Google убирал снятые объявления из поиска
+  const r = page({ title: "Not found — Zumi", description: "This page is not available.", url: SITE, noindex: true,
     body: `<h1>This listing is no longer available</h1><p><a class="btn" href="/">See homes on Zumi</a></p>` });
+  return new Response(r.body, { status: 404, headers: r.headers });
+};
