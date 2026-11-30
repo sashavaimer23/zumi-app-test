@@ -114,4 +114,9 @@ jobs:
           cd cloudflare
           printf 'export const SUPABASE_URL = "%s";\nexport const SUPABASE_ANON_KEY = "%s";\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > lib/config.ts
           npx --yes wrangler@3 pages project create zumi --production-branch main >/dev/null 2>&1 || true
-          npx --yes wrangler@3 pages deploy ../site --project-name zumi --branch main --commit-dirty=true
+          # у Cloudflare бывают временные сбои («Unknown internal error») — пробуем до 4 раз с паузой
+          for n in 1 2 3 4; do
+            npx --yes wrangler@3 pages deploy ../site --project-name zumi --branch main --commit-dirty=true && exit 0
+            echo "::warning::Cloudflare deploy attempt $n failed, retrying in $((n*60))s"; sleep $((n*60))
+          done
+          exit 1
