@@ -7,6 +7,7 @@ import 'promotion/promotion_screen.dart' deferred as promo;
 // оплата сейчас скрыта — тем более незачем грузить её код сразу
 import 'billing/billing_screen.dart' deferred as billing;
 import '../models/models.dart';
+import '../utils/fresh_code.dart';
 
 Future<void> openAdminScreen(BuildContext context) =>
     _open(context, () => admin.loadLibrary(), () => admin.AdminScreen());
@@ -31,6 +32,7 @@ Future<void> _open(BuildContext context, Future<void> Function() load, Widget Fu
   try {
     await load();
   } catch (_) {
+    if (reloadForFreshCode()) return; // старый код в кэше после обновления сайта — берём свежий
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not load this page. Check your internet and try again.')));

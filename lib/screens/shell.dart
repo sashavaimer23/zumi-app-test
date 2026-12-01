@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
 
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/app_feedback.dart';
@@ -15,6 +16,7 @@ import '../widgets/results.dart';
 import '../widgets/wide_card.dart';
 import '../widgets/zicons.dart';
 import 'lazy_screens.dart';
+import 'lazy_map.dart';
 import 'chats_screen.dart';
 import 'home_screen.dart';
 import 'post/post_wizard.dart';
@@ -167,6 +169,12 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       }
       if (open == 'chats' || open == 'listings') {
         go(open == 'chats' ? 3 : 4);
+        return;
+      }
+      if (open == 'map') {
+        // карта после перезагрузки за свежим кодом (или по ссылке)
+        go(0);
+        openMapScreen(context, SearchFilters());
         return;
       }
       if (open == 'admin_risk') {

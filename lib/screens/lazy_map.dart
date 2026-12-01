@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/models.dart';
 import '../theme.dart';
+import '../utils/fresh_code.dart';
 import '../widgets/zicons.dart';
 
 // Карта нужна не всем и не сразу — её код (пакет flutter_map) скачивается отдельно,
@@ -12,11 +13,13 @@ import '../widgets/mini_map.dart' deferred as mini;
 import 'map_screen.dart' deferred as mapscreen;
 import 'post/location_picker.dart' deferred as picker;
 
-Future<bool> _load(BuildContext context, Future<void> Function() load) async {
+Future<bool> _load(BuildContext context, Future<void> Function() load, {String? reopen}) async {
   try {
     await load();
     return true;
   } catch (_) {
+    // скорее всего после обновления сайта в браузере остался старый код — берём свежий и открываем карту снова
+    if (reloadForFreshCode(reopen)) return false;
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not load the map. Check your internet and try again.')));
@@ -28,7 +31,7 @@ Future<bool> _load(BuildContext context, Future<void> Function() load) async {
 /// Полноэкранная карта с поиском
 Future<void> openMapScreen(BuildContext context, SearchFilters filters) async {
   final nav = Navigator.of(context);
-  if (!await _load(context, mapscreen.loadLibrary)) return;
+  if (!await _load(context, mapscreen.loadLibrary, reopen: 'map')) return;
   await nav.push(MaterialPageRoute(builder: (_) => mapscreen.MapScreen(initial: filters)));
 }
 
@@ -51,7 +54,7 @@ class LazyMiniMap extends StatefulWidget {
 }
 
 class _LazyMiniMapState extends State<LazyMiniMap> {
-  late final Future<void> _ready = mini.loadLibrary();
+  late Future<void> _ready = mini.loadLibrary();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<void>(
@@ -64,7 +67,11 @@ class _LazyMiniMapState extends State<LazyMiniMap> {
             color: Zc.chip,
             alignment: Alignment.center,
             child: snap.hasError
-                ? const Text('Map is not available right now', style: TextStyle(color: Zc.grey))
+                ? TextButton.icon(
+                    onPressed: () => setState(() => _ready = mini.loadLibrary()),
+                    icon: const Icon(ZI.map, color: Zc.grey),
+                    label: const Text('Map did not load — tap to try again', style: TextStyle(color: Zc.grey)),
+                  )
                 : const Icon(ZI.map, color: Zc.grey, size: 32),
           );
         },
