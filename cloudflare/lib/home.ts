@@ -3,6 +3,7 @@
 // Полное приложение (карта, чат, избранное, кабинет) — по кнопке, а у кого оно уже открывалось — сразу.
 import { areas } from "./areas";
 import { ITEM_COLS, Item, itemCard, shell } from "./catalog";
+import { BUILD } from "./config";
 import { esc, sb, SITE, slug } from "./zumi";
 
 type Area = Awaited<ReturnType<typeof areas>>[number];
@@ -80,7 +81,7 @@ const SCRIPT = `<script>
 if(/access_token|error_description|type=recovery/.test(location.hash)){location.replace('/?app=1'+location.hash);return;}
 var c=navigator.connection||{};
 if(c.saveData||/(^|-)2g|3g/.test(c.effectiveType||''))return;
-setTimeout(function(){['/flutter_bootstrap.js','/main.dart.js'].forEach(function(h){var l=document.createElement('link');l.rel='prefetch';l.href=h;document.head.appendChild(l);});},4000);
+setTimeout(function(){['/flutter_bootstrap.js?v=${BUILD}','/main.dart.js?v=${BUILD}'].forEach(function(h){var l=document.createElement('link');l.rel='prefetch';l.href=h;document.head.appendChild(l);});},4000);
 })();
 </script>`;
 

@@ -120,6 +120,19 @@
       }
     }
   </script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Номер сборки в адресах файлов кода: браузер никогда не смешает старый код с новыми частями
+    // (карта, кабинет, загрузка фото), даже если хранит файлы в кэше несколько часов.
+    window.ZUMI_V = '__ZUMI_V__';
+    self.dartDeferredLibraryLoader = function (uri, ok, fail) {
+      var s = document.createElement('script');
+      s.src = uri + (uri.indexOf('?') < 0 ? '?' : '&') + 'v=' + window.ZUMI_V;
+      s.async = true;
+      s.onload = function () { ok(); };
+      s.onerror = function (e) { fail(e); };
+      document.head.appendChild(s);
+    };
+  </script>
+  <script src="flutter_bootstrap.js?v=__ZUMI_V__" async></script>
 </body>
 </html>

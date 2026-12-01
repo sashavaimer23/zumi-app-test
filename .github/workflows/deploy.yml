@@ -77,6 +77,11 @@ jobs:
           if [ -n "$SUPABASE_URL" ]; then
             sed -i "s#<!--ZUMI_PRECONNECT-->#<link rel=\"preconnect\" href=\"$SUPABASE_URL\" crossorigin><link rel=\"dns-prefetch\" href=\"$SUPABASE_URL\">#" build/web/index.html
           fi
+          # номер сборки в адресах кода (index.html → flutter_bootstrap.js → main.dart.js → части)
+          V="${GITHUB_SHA::8}"
+          sed -i "s#__ZUMI_V__#$V#g" build/web/index.html
+          sed -i "s#\"main.dart.js\"#\"main.dart.js?v=$V\"#g" build/web/flutter_bootstrap.js
+          grep -q "main.dart.js?v=$V" build/web/flutter_bootstrap.js && echo "build version $V" || echo "::warning::main.dart.js version stamp not applied"
           # размер того, что скачивает человек при первом входе (в журнале сборки)
           du -k build/web/main.dart.js build/web/canvaskit/*.wasm build/web/canvaskit/chromium/*.wasm 2>/dev/null || true
       - name: Code check (report is published next to the app as analyze.txt)
@@ -112,7 +117,7 @@ jobs:
           python3 -c "import os,json; e=sorted(('/'+n+'/*') if os.path.isdir('site/'+n) else '/'+n for n in os.listdir('site')); json.dump({'version':1,'include':['/*'],'exclude':e[:99]}, open('site/_routes.json','w'))"
           cat site/_routes.json
           cd cloudflare
-          printf 'export const SUPABASE_URL = "%s";\nexport const SUPABASE_ANON_KEY = "%s";\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > lib/config.ts
+          printf 'export const SUPABASE_URL = "%s";\nexport const SUPABASE_ANON_KEY = "%s";\nexport const BUILD = "%s";\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "${GITHUB_SHA::8}" > lib/config.ts
           npx --yes wrangler@3 pages project create zumi --production-branch main >/dev/null 2>&1 || true
           # у Cloudflare бывают временные сбои («Unknown internal error») — пробуем до 4 раз с паузой
           for n in 1 2 3 4; do
