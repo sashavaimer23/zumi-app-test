@@ -15,6 +15,19 @@ import 'repository.dart';
 /// Работает полностью в памяти. Нужен, чтобы приложение можно было
 /// открыть и показать ещё до подключения Supabase.
 class DemoRepository implements Repository {
+  @override
+  Future<void> trackInterest(String kind, {String? propertyId, Map<String, dynamic>? filters}) async {}
+  @override
+  Future<List<Recommended>> recommendForMe({int limit = 12}) async => const [];
+  @override
+  Future<Map<String, dynamic>> myInterests() async => const {'ready': false};
+  @override
+  Future<void> mergeDeviceInterests() async {}
+  @override
+  Future<void> resetInterests() async {}
+  @override
+  Future<void> setPersonalize(bool on) async {}
+
   DemoRepository() {
     _areas = demoAreas.map(Area.fromMap).toList();
     _props = demoProperties.map((m) => Property.fromMap(Map<String, dynamic>.from(m))).toList();

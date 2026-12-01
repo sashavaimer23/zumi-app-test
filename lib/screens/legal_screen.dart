@@ -8,7 +8,7 @@ import '../widgets/back_to_top.dart';
 /// ВАЖНО: это черновики. Перед запуском их должен проверить юрист в Замбии.
 /// Когда тексты будут проверены — поставьте kLegalDraft = false (плашка «Draft» исчезнет).
 const kLegalDraft = true;
-const kLegalUpdated = '27 November 2026';
+const kLegalUpdated = '1 December 2026';
 
 enum LegalDoc { terms, privacy }
 
@@ -196,6 +196,11 @@ const _privacy = <(String, String)>[
         'account or device for up to 35 days. No names are stored with these numbers.\n'
         '• Error reports: when the app breaks, the text of the error (numbers and emails are removed), the platform '
         'and the app version.\n'
+        '• Recommendations ("For you"): which listings you open, save or contact, the search filters you use '
+        '(rent or buy, type, area, budget, bedrooms) and your answer to "What are you looking for?". We use this '
+        'only to show you suitable homes first. It is linked to your account or to the random device code, kept '
+        'for up to 180 days, never shown to anyone and never sold. You can start over or turn it off any time in '
+        'Settings → Recommendations — turning it off deletes this history.\n'
         '• Help articles: whether an article was helpful and your optional comment.\n'        '• App feedback (only if you send it): your rating, what did not work, your comment, the platform and '
         'app version, and your account (or a scrambled device code for guests). Kept for up to 1 year.\n'
         '• Technical data: device type, app version and error logs, to keep the app working.\n'
@@ -204,7 +209,7 @@ const _privacy = <(String, String)>[
   ),
   (
     'Why we use it',
-    'To run your account and show your listings; to let people contact you; to prevent scams and keep users '
+    'To run your account and show your listings; to show you suitable homes first (if recommendations are on); to let people contact you; to prevent scams and keep users '
         'safe; to show the "Number checked" and "Licensed agent" badges; to answer support requests; to improve the app. '
         'We do not sell your personal data.'
   ),

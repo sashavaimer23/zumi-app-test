@@ -331,6 +331,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
 
+              // ---------- умная подстройка («For you») ----------
+              if (Features.personalize) ...[
+                const _Section('Recommendations'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeThumbColor: Zc.orange,
+                  value: app.personalizeOn,
+                  title: const Text('Show homes picked for me', style: TextStyle(fontSize: 15)),
+                  subtitle: const Text(
+                    'Zumi remembers what you look at, save and search (rent or buy, type, area, budget) '
+                    'to show the right homes first. Turning this off deletes that history.',
+                    style: TextStyle(fontSize: 12, color: Zc.grey),
+                  ),
+                  onChanged: (v) async {
+                    await app.setPersonalize(v);
+                    if (context.mounted) {
+                      showSnack(context, v ? 'Recommendations are on' : 'Recommendations are off, history deleted');
+                    }
+                  },
+                ),
+                if (app.personalizeOn)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () async {
+                        await app.resetInterests();
+                        if (context.mounted) showSnack(context, 'Recommendations start over');
+                      },
+                      child: const Text('Start over (forget what I looked at)'),
+                    ),
+                  ),
+              ],
+
               // ---------- рассылка ----------
               const _Section('News and offers'),
               for (final (channel, on, title) in [

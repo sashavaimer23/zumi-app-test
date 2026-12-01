@@ -918,6 +918,7 @@ class SupabaseRepository implements Repository {
   Future<String> revealPhone(String propertyId) => _guard(() async {
         _requireUserId();
         final res = await _db.rpc('reveal_phone', params: {'pid': propertyId});
+        trackInterest('contact', propertyId: propertyId);
         return (res as String?) ?? '';
       });
 
@@ -1325,8 +1326,81 @@ class SupabaseRepository implements Repository {
         return DevStats.fromMap(Map<String, dynamic>.from(res as Map));
       });
 
+  // ---------- умная подстройка («For you») ----------
+  @override
+  Future<void> trackInterest(String kind, {String? propertyId, Map<String, dynamic>? filters}) async {
+    if (!Features.personalize || Features.personalizeOff) return;
+    try {
+      await _db.rpc('track_interest', params: {
+        'p_device': await DeviceId.get(),
+        'p_kind': kind,
+        'p_property': propertyId,
+        'p_filters': filters,
+      });
+    } catch (_) {/* подстройка никогда не мешает сайту */}
+  }
+
+  @override
+  Future<List<Recommended>> recommendForMe({int limit = 12}) async {
+    if (!Features.personalize || Features.personalizeOff) return const [];
+    try {
+      final rows = (await _db.rpc('recommend_for_me', params: {'p_device': await DeviceId.get(), 'p_limit': limit})
+              as List?) ??
+          const [];
+      final reasons = <String, String>{
+        for (final r in rows) (r as Map)['id'] as String: (r['reason'] as String?) ?? '',
+      };
+      if (reasons.isEmpty) return const [];
+      final props = await byIds(reasons.keys.toList());
+      return [for (final p in props) Recommended(p, reasons[p.id] ?? '')];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> myInterests() async {
+    try {
+      final res = await _db.rpc('my_interests', params: {'p_device': await DeviceId.get()});
+      return Map<String, dynamic>.from((res as Map?) ?? const {});
+    } catch (_) {
+      return const {'ready': false};
+    }
+  }
+
+  @override
+  Future<void> mergeDeviceInterests() async {
+    try {
+      await _db.rpc('merge_device_interests', params: {'p_device': await DeviceId.get()});
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> resetInterests() async {
+    try {
+      await _db.rpc('reset_my_interests', params: {'p_device': await DeviceId.get()});
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> setPersonalize(bool on) async {
+    try {
+      if (currentUser != null) await _db.rpc('set_personalize', params: {'p_on': on});
+      if (!on) await _db.rpc('reset_my_interests', params: {'p_device': await DeviceId.get()});
+    } catch (_) {}
+  }
+
   /// Счётчики поиска: только какие фильтры выбирали (без людей)
   Future<void> _logSearch(SearchFilters f) async {
+    // умная подстройка: что человек ищет (тип сделки, тип, район, бюджет, спальни)
+    trackInterest('search', filters: {
+      if (f.dealType != null) 'deal': f.dealType!.name,
+      if (f.propertyType != null) 'type': f.propertyType!.name,
+      if (f.areaId != null) 'area_id': f.areaId,
+      if (f.maxPrice != null) 'max_price': f.maxPrice,
+      if (f.maxPrice != null) 'currency': f.currency,
+      if (f.minBedrooms != null) 'beds': f.minBedrooms,
+    });
     final p = <String, String>{
       if (f.areaId != null) 'area': '${f.areaId}',
       if (f.query.trim().isNotEmpty) 'query': f.query.trim(),
@@ -1848,6 +1922,7 @@ class SupabaseRepository implements Repository {
   Future<String> startConversation(String propertyId) => _guard(() async {
         _requireUserId();
         final id = await _db.rpc('start_conversation', params: {'pid': propertyId});
+        trackInterest('contact', propertyId: propertyId);
         return id as String;
       });
 

@@ -8,6 +8,7 @@ import '../widgets/launch_banner.dart';
 import '../widgets/ads.dart';
 import '../widgets/agents_link.dart';
 import '../widgets/common.dart';
+import '../widgets/for_you.dart';
 import '../widgets/onboarding.dart';
 import '../widgets/promo_card.dart';
 import '../widgets/results.dart';
@@ -183,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
               });
 
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const ForYouBlock(),
               FeaturedRow(key: ValueKey('featured$_token'), city: _filters.city),
               const SizedBox(height: 6),
               SectionHeader('Popular neighbourhoods', onSeeAll: () {

@@ -14,6 +14,8 @@ class AppState extends ChangeNotifier {
     _favorites = (_prefs.getStringList(_kFav) ?? []).toSet();
     _recent = _prefs.getStringList(_kRecent) ?? [];
     _hints = (_prefs.getStringList(_kHints) ?? []).toSet();
+    Features.personalizeOff = _prefs.getBool(_kPersonalizeOff) ?? false;
+    _goalAsked = _prefs.getBool(_kGoalAsked) ?? false;
     _user = repo.currentUser;
     _sub = repo.userChanges.listen((u) {
       final changed = u?.id != _user?.id;
@@ -21,6 +23,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       if (u != null) _syncFavorites();
       if (u != null) _claimPendingInvite();
+      if (u != null && changed) _mergeInterests();
       if (changed) _watchUnread();
     });
     if (_user != null) _syncFavorites();
@@ -41,6 +44,12 @@ class AppState extends ChangeNotifier {
     final waNum = (wa == null || wa.isEmpty) ? null : wa;
     final billing = (f['billing'] as bool?) ?? false;
     final rooms = (f['rooms'] as bool?) ?? false;
+    final personalize = (f['personalize'] as bool?) ?? false;
+    if (personalize != Features.personalize) {
+      Features.personalize = personalize;
+      interestsVersion++;
+      notifyListeners();
+    }
     final words = ((f['chat_stop_words'] as String?) ?? '')
         .split(',')
         .map((w) => w.trim().toLowerCase())
@@ -169,6 +178,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleFavorite(String id) async {
     final value = !_favorites.contains(id);
+    if (value) repo.trackInterest('save', propertyId: id);
     value ? _favorites.add(id) : _favorites.remove(id);
     await _prefs.setStringList(_kFav, _favorites.toList());
     notifyListeners();
@@ -195,7 +205,58 @@ class AppState extends ChangeNotifier {
   late List<String> _recent;
   List<String> get recentlyViewed => _recent;
 
+  // ---------- умная подстройка («For you») ----------
+  static const _kPersonalizeOff = 'personalize_off';
+  static const _kGoalAsked = 'goal_asked';
+
+  /// Растёт, когда интересы заметно поменялись — главная перезагружает «For you»
+  int interestsVersion = 0;
+
+  bool _goalAsked = false;
+  /// Спрашивать ли «What are you looking for?» на главной
+  bool get askGoal => Features.personalize && !Features.personalizeOff && !_goalAsked;
+
+  bool get personalizeOn => !Features.personalizeOff;
+
+  /// Ответ «что вы ищете?» (или «просто смотрю» — тогда filters = null)
+  Future<void> setGoal(Map<String, dynamic>? filters) async {
+    _goalAsked = true;
+    await _prefs.setBool(_kGoalAsked, true);
+    if (filters != null) await repo.trackInterest('goal', filters: filters);
+    interestsVersion++;
+    notifyListeners();
+  }
+
+  /// Profile → Recommendations: включить/выключить подстройку (выключение стирает историю)
+  Future<void> setPersonalize(bool on) async {
+    Features.personalizeOff = !on;
+    await _prefs.setBool(_kPersonalizeOff, !on);
+    if (!on) {
+      _goalAsked = false;
+      await _prefs.setBool(_kGoalAsked, false);
+    }
+    interestsVersion++;
+    notifyListeners();
+    await repo.setPersonalize(on);
+  }
+
+  /// «Начать заново»: стереть историю интересов, подстройка остаётся включённой
+  Future<void> resetInterests() async {
+    await repo.resetInterests();
+    _goalAsked = false;
+    await _prefs.setBool(_kGoalAsked, false);
+    interestsVersion++;
+    notifyListeners();
+  }
+
+  Future<void> _mergeInterests() async {
+    await repo.mergeDeviceInterests();
+    interestsVersion++;
+    notifyListeners();
+  }
+
   Future<void> markViewed(String id) async {
+    repo.trackInterest('view', propertyId: id);
     _recent = [id, ..._recent.where((x) => x != id)].take(12).toList();
     await _prefs.setStringList(_kRecent, _recent);
     repo.incrementViews(id);

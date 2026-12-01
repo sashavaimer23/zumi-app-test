@@ -21,6 +21,12 @@ class Features {
   /// Стоп-слова чата (меняются в Admin → Risk): при них арендатор видит баннер «не платите заранее»
   static List<String> chatStopWords = const [];
 
+  /// Умная подстройка «For you» (выключатель на сервере: app_settings 'personalize')
+  static bool personalize = false;
+
+  /// Человек сам выключил подстройку на этом устройстве (Profile → Recommendations)
+  static bool personalizeOff = false;
+
   /// Платные функции (бусты, доп. места, тарифы). Владелец включает в кабинете → Payments.
   /// Покупки — только на сайте: в приложениях Android/iPhone о покупках не говорим (правила магазинов).
   static bool billing = false;

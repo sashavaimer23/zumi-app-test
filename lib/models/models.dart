@@ -2793,3 +2793,11 @@ class RiskSettings {
   final String stopWords;
   const RiskSettings({required this.config, required this.stopWords});
 }
+
+
+/// Объявление из подборки «For you» и почему оно предложено («In Kabulonga, where you look most»)
+class Recommended {
+  const Recommended(this.property, this.reason);
+  final Property property;
+  final String reason;
+}

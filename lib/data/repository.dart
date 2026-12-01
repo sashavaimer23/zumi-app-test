@@ -6,6 +6,15 @@ import '../models/models.dart';
 ///  - SupabaseRepository — настоящий сервер;
 ///  - DemoRepository — всё в памяти, чтобы приложение работало без сервера.
 abstract class Repository {
+  // ---------- умная подстройка («For you», миграция 043) ----------
+  /// kind: view | save | contact | search | goal. Никогда не бросает ошибок.
+  Future<void> trackInterest(String kind, {String? propertyId, Map<String, dynamic>? filters});
+  Future<List<Recommended>> recommendForMe({int limit = 12});
+  Future<Map<String, dynamic>> myInterests();
+  Future<void> mergeDeviceInterests();
+  Future<void> resetInterests();
+  Future<void> setPersonalize(bool on);
+
   bool get isDemo;
 
   // --- авторизация
