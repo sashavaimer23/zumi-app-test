@@ -863,7 +863,7 @@ select zt.ok('043: a new device gets no For you block',
   (select count(*) = 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000009', 5)));
 -- свои объявления не считаются интересом
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f1', false);
-select public.track_interest(null, 'view', 'b0000000-0000-0000-0000-0000000000a3', null);
+select public.track_interest(null, 'view', 'b0000000-0000-0000-0000-0000000000a2', null);
 select zt.ok('043: viewing your own listing is not an interest',
   (select count(*) = 0 from interest_events where user_id = 'a0000000-0000-0000-0000-0000000000f1'));
 -- вход: история устройства переходит в аккаунт
