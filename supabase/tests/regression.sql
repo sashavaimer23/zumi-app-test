@@ -824,4 +824,65 @@ select zt.err('only the Zumi owner can ban', 'OWNER_ONLY',
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
+-- ---------- 043: умная подстройка («For you») ----------
+select set_config('request.jwt.claim.sub', '', false);
+insert into properties(id,owner_id,title,description,deal_type,property_type,price,bedrooms,location,status,area_id,listed_by) values
+ ('b0000000-0000-0000-0000-0000000000a1','a0000000-0000-0000-0000-0000000000f1','Sunny 2 bed flat near the mall',
+  'Second floor flat with balcony and parking.', 'rent','apartment',12000,2,'SRID=4326;POINT(28.32 -15.40)','active',(select min(id) from areas),'agent'),
+ ('b0000000-0000-0000-0000-0000000000a2','a0000000-0000-0000-0000-0000000000f1','Quiet two bedroom apartment',
+  'Ground floor unit in a small gated block, water tank and backup power.', 'rent','apartment',13000,2,'SRID=4326;POINT(28.33 -15.40)','active',(select min(id) from areas),'agent'),
+ ('b0000000-0000-0000-0000-0000000000a3','a0000000-0000-0000-0000-0000000000f1','Big family house with pool',
+  'Four bedrooms, staff quarters, large yard.', 'rent','house',40000,4,'SRID=4326;POINT(28.36 -15.43)','active',(select max(id) from areas),'agent'),
+ ('b0000000-0000-0000-0000-0000000000a4','a0000000-0000-0000-0000-0000000000f1','Plot for sale, title deeds',
+  'Serviced plot ready to build.', 'sale','land',500000,null,'SRID=4326;POINT(28.37 -15.44)','active',(select max(id) from areas),'agent');
+select public.track_interest('d0000000-0000-4000-8000-000000000001', 'view', 'b0000000-0000-0000-0000-0000000000a1', null);
+select public.track_interest('d0000000-0000-4000-8000-000000000001', 'view', 'b0000000-0000-0000-0000-0000000000a1', null);
+select public.track_interest('d0000000-0000-4000-8000-000000000001', 'save', 'b0000000-0000-0000-0000-0000000000a1', null);
+select public.track_interest('d0000000-0000-4000-8000-000000000001', 'search', null,
+  jsonb_build_object('deal','rent','type','apartment','area_id',(select min(id) from areas),'max_price',15000,'beds',2));
+select public.track_interest('not-a-device', 'view', 'b0000000-0000-0000-0000-0000000000a1', null);
+select zt.ok('043: guest actions are remembered by device (repeat view counted once)',
+  (select count(*) = 3 from interest_events where device_id = 'd0000000-0000-4000-8000-000000000001'));
+select zt.ok('043: junk device label is ignored',
+  (select count(*) = 3 from interest_events where property_id = 'b0000000-0000-0000-0000-0000000000a1' or kind = 'search'));
+select zt.ok('043: interest profile sees rent, flats and the area',
+  (select (j->>'ready')::boolean and j->>'deal' = 'rent' and j->>'type' = 'apartment'
+          and (j->'areas'->0->>'id')::int = (select min(id) from areas)
+     from (select public.my_interests('d0000000-0000-4000-8000-000000000001') j) x));
+select zt.ok('043: For you puts the similar flat first, with a plain reason',
+  (select id = 'b0000000-0000-0000-0000-0000000000a2' and reason like 'In %'
+     from public.recommend_for_me('d0000000-0000-4000-8000-000000000001', 5) limit 1));
+select zt.ok('043: someone who only rents does not get plots for sale',
+  (select count(*) = 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000001', 40)
+    where id = 'b0000000-0000-0000-0000-0000000000a4'));
+select zt.ok('043: a new device gets no For you block',
+  (select count(*) = 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000009', 5)));
+-- свои объявления не считаются интересом
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f1', false);
+select public.track_interest(null, 'view', 'b0000000-0000-0000-0000-0000000000a3', null);
+select zt.ok('043: viewing your own listing is not an interest',
+  (select count(*) = 0 from interest_events where user_id = 'a0000000-0000-0000-0000-0000000000f1'));
+-- вход: история устройства переходит в аккаунт
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f4', false);
+select public.merge_device_interests('d0000000-0000-4000-8000-000000000001');
+select zt.ok('043: after sign-in the device history belongs to the account',
+  (select count(*) = 3 from interest_events where user_id = 'a0000000-0000-0000-0000-0000000000f4'));
+select zt.ok('043: signed-in person gets For you on another device too',
+  (select count(*) > 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000077', 5)));
+-- выключатель для всего сайта
+update app_settings set value = 'off' where key = 'personalize';
+select public.track_interest(null, 'view', 'b0000000-0000-0000-0000-0000000000a2', null);
+select zt.ok('043: site switch off — nothing recorded, no For you',
+  (select count(*) = 3 from interest_events where user_id = 'a0000000-0000-0000-0000-0000000000f4')
+  and (select count(*) = 0 from public.recommend_for_me(null, 5)));
+update app_settings set value = 'on' where key = 'personalize';
+-- человек выключает подстройку у себя: история стирается
+select public.set_personalize(false);
+select zt.ok('043: personal opt-out erases history and stops For you',
+  (select count(*) = 0 from interest_events where user_id = 'a0000000-0000-0000-0000-0000000000f4')
+  and (select count(*) = 0 from public.recommend_for_me(null, 5)));
+select public.set_personalize(true);
+select set_config('request.jwt.claim.sub', '', false);
+select zt.ok('043: app flags include personalize', (public.app_flags()->>'personalize')::boolean);
+
 select zt.ok('ALL CHECKS PASSED', true);
