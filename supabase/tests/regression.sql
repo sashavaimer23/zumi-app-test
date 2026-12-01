@@ -855,6 +855,10 @@ select zt.ok('043: For you puts the similar flat first, with a plain reason',
 select zt.ok('043: someone who only rents does not get plots for sale',
   (select count(*) = 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000001', 40)
     where id = 'b0000000-0000-0000-0000-0000000000a4'));
+update properties set owner_id = null where id = 'b0000000-0000-0000-0000-0000000000a3';
+select zt.ok('043: guests also get listings without an owner (demo)',
+  (select count(*) = 1 from public.recommend_for_me('d0000000-0000-4000-8000-000000000001', 40)
+    where id = 'b0000000-0000-0000-0000-0000000000a3'));
 select zt.ok('043: a new device gets no For you block',
   (select count(*) = 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000009', 5)));
 -- свои объявления не считаются интересом

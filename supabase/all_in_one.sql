@@ -8701,7 +8701,7 @@ begin
            f.created_at, f.is_promoted
       from property_feed f
      where f.status = 'active' and f.is_fresh and coalesce(f.dup_lead, true)
-       and f.owner_id is distinct from v_uid
+       and (v_uid is null or f.owner_id is distinct from v_uid)
        and (not v_strict or f.deal_type = v_deal)
      order by f.created_at desc
      limit 600
