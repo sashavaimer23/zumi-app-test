@@ -79,6 +79,7 @@ $$;
 grant execute on function public.recommend_for_me(text, int) to anon, authenticated;
 
 -- -- проверка: подборка для пробного гостя, который ищет аренду
+-- (Supabase показывает результат только последней строки, поэтому число — в самом конце)
+select public.reset_my_interests('d0000000-0000-4000-8000-0000000c1a0e');
 select public.track_interest('d0000000-0000-4000-8000-0000000c1a0e', 'goal', null, '{"deal":"rent"}');
 select count(*) as for_you_count from public.recommend_for_me('d0000000-0000-4000-8000-0000000c1a0e', 12);
-select public.reset_my_interests('d0000000-0000-4000-8000-0000000c1a0e');
