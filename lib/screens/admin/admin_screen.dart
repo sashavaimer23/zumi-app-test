@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -16,6 +19,8 @@ import '../../widgets/reviews.dart';
 import '../../widgets/share.dart';
 import '../../widgets/zicons.dart';
 import '../../utils/download.dart';
+import '../../utils/pick_file.dart';
+import '../../utils/sheet_file.dart';
 import '../help/help_screen.dart';
 import '../promotion/crop_dialog.dart';
 import '../post/post_wizard.dart';

@@ -21,6 +21,7 @@ dependencies:
   uuid: ^4.4.2
   image: ^4.2.0
   tutorial_coach_mark: ^1.2.11
+  archive: any   # чтение таблиц Excel (.xlsx) в импорте объявлений; уже есть внутри пакета image
 
 dev_dependencies:
   flutter_test:

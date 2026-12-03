@@ -76,6 +76,35 @@ class _ImportSheetState extends State<_ImportSheet> {
     'photos': 'photo', 'image': 'photo', 'images': 'photo', 'picture': 'photo', 'file': 'photo',
   };
   final Map<String, int> _photosDone = {};
+  String? _fileName;
+
+  /// файл с устройства: Excel (.xlsx) или CSV / TSV / TXT → в то же поле, что и вставка
+  Future<void> _chooseFile() async {
+    final picked = await pickFile('.xlsx,.csv,.tsv,.txt,text/csv,text/plain,'
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if (picked == null || !mounted) return;
+    final (name, bytes) = picked;
+    final low = name.toLowerCase();
+    if (low.endsWith('.numbers') || low.endsWith('.xls') || low.endsWith('.ods')) {
+      showSnack(context, 'Save the table as Excel (.xlsx) or CSV first, then choose that file');
+      return;
+    }
+    String text;
+    final sheet = low.endsWith('.xlsx') ? readXlsx(bytes) : null;
+    if (low.endsWith('.xlsx') && sheet == null) {
+      showSnack(context, 'Could not read this Excel file — try saving it as CSV');
+      return;
+    }
+    if (sheet != null) {
+      String clean(String c) => c.replaceAll(RegExp(r'[\t\r\n]+'), ' ').trim();
+      text = sheet.map((r) => r.map(clean).join('\t')).join('\n');
+    } else {
+      text = utf8.decode(bytes, allowMalformed: true).replaceFirst('\uFEFF', '');
+    }
+    _text.text = text;
+    setState(() => _fileName = name);
+    _parse(text);
+  }
   String? _photoBusy;
 
   Future<void> _addPhotos(String id) async {
@@ -205,7 +234,7 @@ class _ImportSheetState extends State<_ImportSheet> {
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Zc.green)),
           const SizedBox(height: 6),
           const Text(
-            'Copy the table from Google Sheets or Excel and paste it here (or paste CSV). '
+            'Choose an Excel (.xlsx) or CSV file, or copy the table from Google Sheets / Excel and paste it. '
             'The first row is column names. Every row becomes a draft in the agent\'s account — '
             'nothing is published. After saving you can add photos to each draft.',
             style: TextStyle(fontSize: 13.5, color: Zc.grey, height: 1.35),
@@ -221,6 +250,22 @@ class _ImportSheetState extends State<_ImportSheet> {
               label: const Text('Copy a template', style: TextStyle(color: Zc.orange)),
             ),
           ),
+          if (kIsWeb) ...[
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                side: const BorderSide(color: Zc.green),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: _busy || _result != null ? null : _chooseFile,
+              icon: const Icon(ZI.fileText, size: 18, color: Zc.green),
+              label: Text(_fileName == null ? 'Choose a file (Excel or CSV)' : 'File: $_fileName — choose another',
+                  style: const TextStyle(color: Zc.green, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(height: 8),
+            const Text('…or paste the table here:', style: TextStyle(fontSize: 12.5, color: Zc.grey)),
+            const SizedBox(height: 4),
+          ],
           TextField(
             controller: _text,
             maxLines: 8,
