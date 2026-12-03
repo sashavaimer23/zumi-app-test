@@ -321,6 +321,9 @@ abstract class Repository {
   Future<CampaignStats> adStats(String id);
   Future<List<Property>> adminPendingListings();
   Future<void> adminReviewListing(String id, bool approve, {String? note});
+  /// 046: свежие объявления в поиске, которые команда ещё не смотрела
+  Future<List<Property>> adminNewListings({int days = 14});
+  Future<void> adminCheckListing(String id);
   Future<List<PhoneWatcher>> adminPhoneWatchers({int days = 7});
   Future<List<Property>> adminAgentListings(String agentId);
   Future<void> adminGrantPromotion(String agentId, String propertyId, int days, {String placement = 'search_top'});

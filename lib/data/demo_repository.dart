@@ -1951,6 +1951,10 @@ class DemoRepository implements Repository {
 
   // ---------------- проверка объявлений, номера, бесплатное продвижение ----------------
   @override
+  Future<List<Property>> adminNewListings({int days = 14}) async => const [];
+  @override
+  Future<void> adminCheckListing(String id) async {}
+  @override
   Future<List<Property>> adminPendingListings() async {
     _requireAdmin();
     await _lag();

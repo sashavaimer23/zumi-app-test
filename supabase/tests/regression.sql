@@ -37,6 +37,8 @@ insert into auth.users(id, email, raw_user_meta_data) values
 update profiles set role = 'admin', team_level = 'owner'     where id = 'a0000000-0000-0000-0000-000000000004';
 update profiles set role = 'admin', team_level = 'moderator' where id = 'a0000000-0000-0000-0000-000000000005';
 update profiles set licence_verified_at = now(), agent_licence_no = 'ZIEA-1' where id = 'a0000000-0000-0000-0000-000000000002';
+-- 046: старые проверки написаны для режима «проверка до публикации» — включаем его на время; 046 проверяется в конце
+insert into app_settings(key, value) values ('premoderation', 'true') on conflict (key) do update set value = 'true';
 
 select zt.ok('every public table has RLS',
   not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -1000,6 +1002,45 @@ select zt.ok('045: after 30 days unused invite and its drafts are deleted',
   not exists (select 1 from properties where title = 'Forgotten draft')
   and not exists (select 1 from agent_invites where id = ((select j->>'id' from t45b))::uuid)
   and exists (select 1 from properties where title = 'Prepared 3 bed house'));
+select set_config('request.jwt.claim.sub', '', false);
+
+
+-- ---------- 046: сразу в поиск, команда смотрит после ----------
+reset role;
+update app_settings set value = 'false' where key = 'premoderation';
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c452', false);
+insert into properties(id,owner_id,title,deal_type,property_type,price,location,status,area_id)
+values ('b0000000-0000-0000-0000-000000000461', auth.uid(),'Instant flat','rent','apartment',6000,
+        'SRID=4326;POINT(28.3 -15.4)','active',(select min(id) from areas));
+select zt.ok('046: listing of a brand-new account goes live at once',
+  (select status = 'active' and approved_at is not null from properties where id = 'b0000000-0000-0000-0000-000000000461'));
+select set_config('request.jwt.claim.sub', '', false);
+select zt.ok('046: and is visible in search', exists (select 1 from property_feed where id = 'b0000000-0000-0000-0000-000000000461'));
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c451', false);
+select zt.ok('046: prepared listing goes live right after Publish',
+  public.publish_prepared((select id from properties where title = 'Prepared 3 bed house')) = 'active');
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000005', false);
+select zt.ok('046: the team sees new listings to look at',
+  'b0000000-0000-0000-0000-000000000461'::uuid in (select public.admin_new_listings(14)));
+select zt.ok('046: admin counter includes new unchecked listings', (public.admin_stats()->>'listings_new')::int >= 2);
+select public.admin_check_listing('b0000000-0000-0000-0000-000000000461');
+select zt.ok('046: "Looks OK" removes it from the list',
+  'b0000000-0000-0000-0000-000000000461'::uuid not in (select public.admin_new_listings(14)));
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c452', false);
+select zt.ok('046: people outside the team get an empty list', not exists (select public.admin_new_listings(14)));
+select zt.err('046: only the team marks listings as checked', 'NOT_ADMIN',
+  $q$select public.admin_check_listing('b0000000-0000-0000-0000-000000000461')$q$);
+reset role;
+update app_settings set value = 'true' where key = 'premoderation';
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c452', false);
+insert into properties(id,owner_id,title,deal_type,property_type,price,location,status,area_id)
+values ('b0000000-0000-0000-0000-000000000462', auth.uid(),'Waiting flat','rent','apartment',6100,
+        'SRID=4326;POINT(28.3 -15.4)','active',(select min(id) from areas));
+select zt.ok('046: switch back on — new accounts wait for review again',
+  (select status = 'pending' from properties where id = 'b0000000-0000-0000-0000-000000000462'));
+reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
 select zt.ok('ALL CHECKS PASSED', true);

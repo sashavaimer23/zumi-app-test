@@ -1978,6 +1978,28 @@ class SupabaseRepository implements Repository {
       });
 
   @override
+  Future<List<Property>> adminNewListings({int days = 14}) => _guard(() async {
+        final List ids;
+        try {
+          ids = await _db.rpc('admin_new_listings', params: {'p_days': days}) as List? ?? const [];
+        } catch (_) {
+          return const <Property>[]; // миграция 046 ещё не запущена — списка просто нет
+        }
+        if (ids.isEmpty) return const <Property>[];
+        final rows = await _db
+            .from('property_feed')
+            .select()
+            .inFilter('id', [for (final i in ids) i.toString()])
+            .order('created_at', ascending: false);
+        return rows.map(Property.fromMap).toList();
+      });
+
+  @override
+  Future<void> adminCheckListing(String id) => _guard(() async {
+        await _db.rpc('admin_check_listing', params: {'pid': id});
+      });
+
+  @override
   Future<void> adminReviewListing(String id, bool approve, {String? note}) => _guard(() async {
         await _db.rpc('admin_review_listing', params: {'pid': id, 'approve': approve, 'p_note': note});
       });

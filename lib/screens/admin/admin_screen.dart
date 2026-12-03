@@ -60,7 +60,7 @@ extension on _Section {
         _Section.help => 'Help articles',
         _Section.team => 'Team & roles',
         _Section.accounts => 'New accounts',
-        _Section.listings => 'Listings to check',
+        _Section.listings => 'New listings',
         _Section.phones => 'Phone views',
         _Section.ads => 'Ads',
         _Section.payments => 'Payments',
@@ -424,7 +424,7 @@ class _Inbox extends StatelessWidget {
     final tiles = [
       (_Section.reports, stats.reports, 'Scam & problem reports', 'Check first — people may lose money'),
       (_Section.accounts, stats.accounts, 'New accounts', 'Everyone who signed up — take a quick look'),
-      (_Section.listings, stats.listingsNew, 'Listings to check', 'First listings of new people'),
+      (_Section.listings, stats.listingsNew, 'New listings', 'Already in search — have a look'),
       if (owner) (_Section.ads, stats.campaignsNew, 'Agent campaigns to check', 'Own pictures, names and links — in Ads'),
       (_Section.licences, stats.licences, 'Agent licences', 'Check the number with ZIEA'),
       (_Section.support, stats.tickets, 'Support requests', 'Waiting for your reply'),

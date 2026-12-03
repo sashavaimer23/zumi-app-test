@@ -12,18 +12,32 @@ class _ListingsQueue extends StatefulWidget {
 }
 
 class _ListingsQueueState extends State<_ListingsQueue> {
-  late Future<List<Property>> _future = context.read<AppState>().repo.adminPendingListings();
+  late Future<(List<Property>, List<Property>)> _future = _load();
 
+  Future<(List<Property>, List<Property>)> _load() async {
+    final repo = context.read<AppState>().repo;
+    final r = await Future.wait([repo.adminPendingListings(), repo.adminNewListings()]);
+    return (r[0], r[1]);
+  }
+
+  void _reload() {
+    setState(() => _future = _load());
+    widget.onChanged();
+  }
+
+  static const _reasons = [
+    'Photos are not of a real property',
+    'Price looks like a scam',
+    'Duplicate listing',
+    'Not enough details',
+    'Contact details in photos or text',
+  ];
+
+  /// на проверке (защита от мошенников): опубликовать или отклонить
   Future<void> _decide(Property p, bool approve) async {
     String? note;
     if (!approve) {
-      note = await _askNote(context, 'Reject — tell the author why', [
-        'Photos are not of a real property',
-        'Price looks like a scam',
-        'Duplicate listing',
-        'Not enough details',
-        'Contact details in photos or text',
-      ]);
+      note = await _askNote(context, 'Reject — tell the author why', _reasons);
       if (note == null) return;
     }
     try {
@@ -31,52 +45,110 @@ class _ListingsQueueState extends State<_ListingsQueue> {
       if (!mounted) return;
       context.read<AppState>().dataChanged();
       showSnack(context, approve ? 'Published' : 'Rejected');
-      setState(() => _future = context.read<AppState>().repo.adminPendingListings());
-      widget.onChanged();
+      _reload();
     } catch (e) {
       if (mounted) showSnack(context, '$e');
     }
   }
 
+  /// уже в поиске: «в порядке» или снять
+  Future<void> _looksOk(Property p) async {
+    try {
+      await context.read<AppState>().repo.adminCheckListing(p.id);
+      if (!mounted) return;
+      showSnack(context, 'Marked as checked');
+      _reload();
+    } catch (e) {
+      if (mounted) showSnack(context, '$e');
+    }
+  }
+
+  Future<void> _takeDown(Property p) async {
+    final note = await _askNote(context, 'Take down — tell the author why', _reasons);
+    if (note == null) return;
+    try {
+      await context.read<AppState>().repo.adminReviewListing(p.id, false, note: note);
+      if (!mounted) return;
+      context.read<AppState>().dataChanged();
+      showSnack(context, 'Taken down — the author sees the reason');
+      _reload();
+    } catch (e) {
+      if (mounted) showSnack(context, '$e');
+    }
+  }
+
+  Widget _card(Property p, List<Widget> actions, {bool highlight = false}) => _Card(
+        highlight: highlight,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 110, height: 80, child: PropImage(p.coverThumb, radius: 10)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(p.priceLabel, style: const TextStyle(color: Zc.orange)),
+                Text('${p.specsLine} · ${p.locationLine}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Zc.grey)),
+                Text('${p.contactName ?? 'Author'} · ${p.listedBy == 'agent' ? 'Agent' : 'Owner'} · '
+                    '${p.images.length} photos · ${timeAgo(p.createdAt)}',
+                    style: const TextStyle(fontSize: 12, color: Zc.grey)),
+                if ((p.moderationNote ?? '').isNotEmpty)
+                  Text(p.moderationNote!, style: const TextStyle(fontSize: 12, color: Color(0xFFD64545))),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(spacing: 10, runSpacing: 8, children: actions),
+        ]),
+      );
+
+  Widget _open(Property p) => _actionBtn('Open', () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => PropertyScreen(property: p)),
+      ));
+
   @override
   Widget build(BuildContext context) {
     return _Page(
-      title: 'Listings to check',
-      subtitle: 'All listings from accounts younger than 14 days (and the first 2 of everyone) wait here. Check the photos, price and description.',
-      child: _Loader<List<Property>>(
+      title: 'New listings',
+      subtitle: 'Listings go into search at once. Have a look at the new ones: "Looks OK" — checked, '
+          '"Take down" — hide it and tell the author why. Suspicious ones are held by the safety check and wait here.',
+      child: _Loader<(List<Property>, List<Property>)>(
         future: _future,
-        builder: (list) {
-          if (list.isEmpty) return _emptyDone('No listings waiting.');
-          return Column(children: [
-            for (final p in list)
-              _Card(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    SizedBox(width: 120, height: 84, child: PropImage(p.coverThumb, radius: 10)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(p.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                        Text(p.priceLabel, style: const TextStyle(color: Zc.orange)),
-                        Text('${p.specsLine} · ${p.locationLine}',
-                            style: const TextStyle(fontSize: 12, color: Zc.grey)),
-                        Text('${p.contactName ?? 'Author'} · ${p.listedBy == 'agent' ? 'Agent' : 'Owner'} · '
-                            '${p.images.length} photos · ${timeAgo(p.createdAt)}',
-                            style: const TextStyle(fontSize: 12, color: Zc.grey)),
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 10, runSpacing: 8, children: [
-                    _actionBtn('Publish', () => _decide(p, true), primary: true),
-                    _actionBtn('Open', () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => PropertyScreen(property: p)),
-                        )),
-                    _actionBtn('Reject', () => _decide(p, false)),
-                  ]),
+        builder: (data) {
+          final (waiting, fresh) = data;
+          if (waiting.isEmpty && fresh.isEmpty) return _emptyDone('No new listings to look at.');
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (waiting.isNotEmpty) ...[
+              Text('Waiting for your decision (${waiting.length})',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Zc.green)),
+              const SizedBox(height: 4),
+              const Text('Not in search yet — held by the safety check or sent back for review.',
+                  style: TextStyle(fontSize: 13, color: Zc.grey)),
+              const SizedBox(height: 10),
+              for (final p in waiting)
+                _card(p, [
+                  _actionBtn('Publish', () => _decide(p, true), primary: true),
+                  _open(p),
+                  _actionBtn('Reject', () => _decide(p, false)),
+                ], highlight: true),
+              const SizedBox(height: 16),
+            ],
+            if (fresh.isNotEmpty) ...[
+              Text('New in search (${fresh.length})',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Zc.green)),
+              const SizedBox(height: 4),
+              const Text('Already visible to everyone. Last 14 days, newest first.',
+                  style: TextStyle(fontSize: 13, color: Zc.grey)),
+              const SizedBox(height: 10),
+              for (final p in fresh)
+                _card(p, [
+                  _actionBtn('Looks OK', () => _looksOk(p), primary: true),
+                  _open(p),
+                  _actionBtn('Take down', () => _takeDown(p), danger: true),
                 ]),
-              ),
+            ],
           ]);
         },
       ),
