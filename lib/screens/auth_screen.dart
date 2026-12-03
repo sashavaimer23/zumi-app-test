@@ -332,7 +332,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ]),
                 ),
-              if (demo) ...
+              if (demo) ...[
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
