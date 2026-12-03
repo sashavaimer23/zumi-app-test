@@ -9,6 +9,8 @@ abstract class Repository {
   // ---------- команда готовит объявления за агента (044) и «забрать профиль» (045) ----------
   Future<String> adminCreateDraft(DraftTarget t, ListingDraft d);
   Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows);
+  /// фото к подготовленному командой черновику (заменяет прежние); возвращает сколько сохранено
+  Future<int> adminSetDraftPhotos(String propertyId, List<PickedPhoto> photos);
   Future<String> publishPrepared(String id);
   Future<List<AgentInvite>> adminInvites();
   Future<(String, String)> adminCreateInvite(String name, String? agency, String phone);

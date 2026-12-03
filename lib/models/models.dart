@@ -2817,13 +2817,15 @@ class DraftTarget {
 
 /// Строка импорта таблицы: сохранена или почему нет
 class ImportRowResult {
-  const ImportRowResult(this.row, this.ok, this.error);
+  const ImportRowResult(this.row, this.ok, this.error, {this.id});
   final int row;
   final bool ok;
   final String? error;
+  final String? id; // id черновика, если строка сохранилась
 
-  factory ImportRowResult.fromMap(Map<String, dynamic> m) =>
-      ImportRowResult((m['row'] as num).toInt(), m['ok'] == true, m['error'] as String?);
+  factory ImportRowResult.fromMap(Map<String, dynamic> m) => ImportRowResult(
+      (m['row'] as num).toInt(), m['ok'] == true, m['error'] as String?,
+      id: m['id']?.toString());
 }
 
 /// Приглашение «забрать профиль» (045)

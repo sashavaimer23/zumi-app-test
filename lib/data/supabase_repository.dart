@@ -726,6 +726,17 @@ class SupabaseRepository implements Repository {
       });
 
   @override
+  Future<int> adminSetDraftPhotos(String propertyId, List<PickedPhoto> photos) => _guard(() async {
+        final uid = _requireUserId();
+        final rows = await _photoRows(uid, propertyId, photos, const {});
+        await _db.rpc('admin_set_draft_images', params: {
+          'p_property': propertyId,
+          'p_rows': [for (final r in rows) {'url': r['url'], 'thumb_url': r['thumb_url']}],
+        });
+        return rows.length;
+      });
+
+  @override
   Future<String> publishPrepared(String id) =>
       _guard(() async => (await _db.rpc('publish_prepared', params: {'p_property': id})) as String);
 

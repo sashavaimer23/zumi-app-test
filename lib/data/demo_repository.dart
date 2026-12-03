@@ -20,6 +20,9 @@ class DemoRepository implements Repository {
   @override
   Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows) async => const [];
   @override
+  Future<int> adminSetDraftPhotos(String propertyId, List<PickedPhoto> photos) async =>
+      throw AppException('Not available in demo');
+  @override
   Future<String> publishPrepared(String id) async => 'pending';
   @override
   Future<List<AgentInvite>> adminInvites() async => const [];

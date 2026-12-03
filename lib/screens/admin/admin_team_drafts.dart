@@ -72,7 +72,36 @@ class _ImportSheetState extends State<_ImportSheet> {
     'beds': 'bedrooms', 'bedroom': 'bedrooms', 'baths': 'bathrooms', 'bathroom': 'bathrooms',
     'size': 'area_sqm', 'sqm': 'area_sqm', 'm2': 'area_sqm', 'neighbourhood': 'area', 'neighborhood': 'area',
     'location': 'area', 'phone': 'contact_phone', 'contact': 'contact_phone', 'period': 'rent_period',
+    // подсказка, какие фото к строке (сервер её не читает — фото добавляются кнопкой после импорта)
+    'photos': 'photo', 'image': 'photo', 'images': 'photo', 'picture': 'photo', 'file': 'photo',
   };
+  final Map<String, int> _photosDone = {};
+  String? _photoBusy;
+
+  Future<void> _addPhotos(String id) async {
+    try {
+      final files = await ImagePicker().pickMultiImage(imageQuality: 75, maxWidth: 1280, maxHeight: 1280);
+      if (files.isEmpty || !mounted) return;
+      final photos = <PickedPhoto>[];
+      for (final f in files.take(10)) {
+        var bytes = await f.readAsBytes();
+        if (bytes.lengthInBytes > kMaxImageBytes) {
+          final smaller = await makeThumb(bytes, width: 1280, quality: 75);
+          if (smaller == null || smaller.lengthInBytes > kMaxImageBytes) continue;
+          bytes = smaller;
+        }
+        photos.add(PickedPhoto(f.name, bytes));
+      }
+      if (photos.isEmpty || !mounted) return;
+      setState(() => _photoBusy = id);
+      final n = await context.read<AppState>().repo.adminSetDraftPhotos(id, photos);
+      if (mounted) setState(() => _photosDone[id] = n);
+    } catch (e) {
+      if (mounted) showSnack(context, '$e');
+    } finally {
+      if (mounted) setState(() => _photoBusy = null);
+    }
+  }
 
   void _parse(String raw) {
     setState(() {
@@ -178,7 +207,7 @@ class _ImportSheetState extends State<_ImportSheet> {
           const Text(
             'Copy the table from Google Sheets or Excel and paste it here (or paste CSV). '
             'The first row is column names. Every row becomes a draft in the agent\'s account — '
-            'nothing is published. Photos can be added later.',
+            'nothing is published. After saving you can add photos to each draft.',
             style: TextStyle(fontSize: 13.5, color: Zc.grey, height: 1.35),
           ),
           Align(
@@ -210,6 +239,50 @@ class _ImportSheetState extends State<_ImportSheet> {
                 style: const TextStyle(fontWeight: FontWeight.w600, color: Zc.green)),
             for (final r in bad)
               Text('Row ${r.row + 1}: ${_human(r.error)}', style: const TextStyle(fontSize: 13, color: Color(0xFFD64545))),
+            if (ok > 0) ...[
+              const SizedBox(height: 12),
+              const Text('Add photos to each draft (up to 10, the first one is the cover):',
+                  style: TextStyle(fontSize: 13.5, color: Zc.grey)),
+              const SizedBox(height: 6),
+              for (final r in _result!.where((r) => r.ok && r.id != null))
+                Builder(builder: (_) {
+                  final row = r.row - 1 >= 0 && r.row - 1 < _rows.length ? _rows[r.row - 1] : const <String, dynamic>{};
+                  final hint = (row['photo'] ?? '').toString().trim();
+                  final done = _photosDone[r.id];
+                  final busy = _photoBusy == r.id;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Zc.chip),
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${row['title'] ?? 'Row ${r.row}'}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                              done != null
+                                  ? '✓ $done ${done == 1 ? 'photo' : 'photos'} added'
+                                  : (hint.isEmpty ? 'No photos yet' : 'Photos: $hint'),
+                              style: TextStyle(fontSize: 12, color: done != null ? Zc.green : Zc.grey)),
+                        ]),
+                      ),
+                      TextButton.icon(
+                        onPressed: busy || _photoBusy != null ? null : () => _addPhotos(r.id!),
+                        icon: busy
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(ZI.camera, size: 16, color: Zc.orange),
+                        label: Text(done != null ? 'Change' : 'Add photos',
+                            style: const TextStyle(color: Zc.orange)),
+                      ),
+                    ]),
+                  );
+                }),
+            ],
           ],
           const SizedBox(height: 14),
           if (_result == null)
