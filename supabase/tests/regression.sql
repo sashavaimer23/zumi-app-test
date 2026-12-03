@@ -730,13 +730,13 @@ reset role;
 select zt.ok('invite: code made', (select length(code) = 6 from t_inv));
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000e1', false);
 set role authenticated;
-select zt.ok('invite: new person claims', public.claim_profile((select code from t_inv)));
-select zt.ok('invite: only once', not public.claim_profile((select code from t_inv)));
+select zt.ok('invite: new person claims', public.claim_invite((select code from t_inv)));
+select zt.ok('invite: only once', not public.claim_invite((select code from t_inv)));
 reset role;
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000d2', false);
 set role authenticated;
 select zt.ok('invite: counter', (public.my_invite()->>'invited')::int = 1);
-select zt.ok('invite: cannot invite yourself', not public.claim_profile((select code from t_inv)));
+select zt.ok('invite: cannot invite yourself', not public.claim_invite((select code from t_inv)));
 reset role;
 
 -- ---------- 042: защита от мошенников ----------
