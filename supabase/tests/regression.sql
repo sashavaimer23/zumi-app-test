@@ -931,9 +931,9 @@ select public.admin_set_draft_images((select id from t44),
 select zt.ok('044: team adds photos to the draft', (select count(*) = 2 from property_images where property_id = (select id from t44)));
 -- агент публикует сам
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f1', false);
-select zt.ok('044: agent publishes — trusted agent goes live, then it takes a slot',
-  public.publish_prepared((select id from t44)) = 'active'
-  and (select status = 'active' and approved_at is not null from properties where id = (select id from t44)));
+select zt.ok('044: agent publishes — trusted agent goes live at once', public.publish_prepared((select id from t44)) = 'active');
+select zt.ok('044: published listing is active and approved',
+  (select status = 'active' and approved_at is not null from properties where id = (select id from t44)));
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
 select zt.err('044: team cannot touch a published listing', 'NOT_PREPARED',
   format($q$select public.admin_set_draft_images(%L, '[]')$q$, (select id from t44)));
@@ -979,9 +979,9 @@ select zt.err('045: a different confirmed phone cannot take the profile', 'PHONE
   format('select public.claim_profile(%L)', (select j->>'token' from t45)));
 update profiles set phone = '+260977000111', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c1';
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
-select zt.ok('045: matching phone takes the profile and drafts',
-  public.claim_profile((select j->>'token' from t45)) = 1
-  and (select role = 'agent' and full_name = 'Grace Phiri' and agency_name = 'Phiri Homes'
+select zt.ok('045: matching phone takes the profile', public.claim_profile((select j->>'token' from t45)) = 1);
+select zt.ok('045: profile details and drafts now belong to the agent',
+  (select role = 'agent' and full_name = 'Grace Phiri' and agency_name = 'Phiri Homes'
          from profiles where id = 'a0000000-0000-0000-0000-0000000000c1')
   and (select owner_id = 'a0000000-0000-0000-0000-0000000000c1' and status = 'prepared'
          from properties where title = 'Prepared 3 bed house'));
