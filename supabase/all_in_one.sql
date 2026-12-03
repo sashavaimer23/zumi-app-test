@@ -8919,7 +8919,7 @@ begin
   insert into properties (owner_id, title, description, deal_type, property_type, price, currency, rent_period,
                           bedrooms, bathrooms, area_sqm, amenities, area_id, location, address,
                           contact_phone, contact_name, units_total, units_available, advance_months,
-                          status, prepared_by, prepared_at, invite_id)
+                          nearby, room_info, status, prepared_by, prepared_at, invite_id)
   values (p_owner, v_title, left(trim(coalesce(p->>'description', '')), 4000), v_deal, v_type, v_price,
           case when upper(coalesce(p->>'currency', '')) = 'USD' then 'USD' else 'ZMW' end,
           case when v_deal = 'rent' then
@@ -8940,6 +8940,8 @@ begin
           v_name,
           nullif(p->>'units_total', '')::int, nullif(p->>'units_available', '')::int,
           nullif(p->>'advance_months', '')::int,
+          case when jsonb_typeof(p->'nearby') = 'object' then p->'nearby' else '{}'::jsonb end,
+          case when v_type = 'room' and jsonb_typeof(p->'room_info') = 'object' then p->'room_info' end,
           'prepared', auth.uid(), now(), p_invite)
   returning id into v_id;
   return v_id;
@@ -9141,15 +9143,7 @@ end $mig$;
 --  Правила доступа (RLS) не меняются, ничего существующего не удаляется.
 -- =====================================================================
 
--- номер → только цифры с кодом страны (0971234567 → 260971234567)
-create or replace function public._norm_phone(p text)
-returns text language sql immutable as $$
-  select case
-           when d like '00%' then substr(d, 3)
-           when d like '0%' and length(d) = 10 then '260' || substr(d, 2)
-           else d end
-    from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') as d) x;
-$$;
+-- номер → цифры с кодом страны: используем уже существующую public._norm_phone (как при подтверждении телефона)
 
 create or replace function public._invite_hash(p_token text)
 returns text language sql immutable as $$
