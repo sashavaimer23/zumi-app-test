@@ -188,6 +188,8 @@ class SupabaseRepository implements Repository {
         ('ACCOUNT_BLOCKED', 'This account is blocked.'),
         ('NOT_PREPARED', 'This listing is already published or was removed.'),
         ('PHONE_MISMATCH', 'This invite is for another phone number. Confirm the number from the invite.'),
+        ('PHONE_VIA_WHATSAPP', 'To take a profile, confirm the phone from the invite with WhatsApp.'),
+        ('TOO_MANY_CODES', 'Too many codes in an hour. Please wait a little and try again.'),
         ('INVITE_EXPIRED', 'This invite link has expired. Ask the Zumi team for a new one.'),
         ('INVITE_NOT_FOUND', 'This invite link is not valid or was already used.'),
         ('PHONE_HAS_ACCOUNT', 'This phone already has a Zumi account — prepare listings in that account instead.'),
@@ -1137,6 +1139,20 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> adminMarkOrder(String orderId, String status, {String? note}) => _guard(() async {
         await _db.rpc('admin_mark_order', params: {'p_order': orderId, 'p_status': status, 'p_note': note});
+      });
+
+  @override
+  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode() => _guard(() async {
+        _requireUserId();
+        try {
+          final r = Map<String, dynamic>.from(await _db.rpc('start_phone_code') as Map);
+          return (code: r['code'] as String, waNumber: r['number'] as String?, smsNumber: r['sms_number'] as String?);
+        } on PostgrestException catch (e) {
+          // база ещё без 048 — по-старому, только WhatsApp
+          if (e.code != 'PGRST202' && !(e.message.contains('start_phone_code'))) rethrow;
+          final r = Map<String, dynamic>.from(await _db.rpc('start_whatsapp_verification') as Map);
+          return (code: r['code'] as String, waNumber: r['number'] as String?, smsNumber: null);
+        }
       });
 
   @override

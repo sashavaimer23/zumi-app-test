@@ -38,7 +38,8 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-          builder: (_) => PhoneVerifyScreen(reason: 'Confirm the phone number from your invite ($hint).')),
+          builder: (_) => PhoneVerifyScreen(
+              whatsappOnly: true, reason: 'Confirm the phone number from your invite ($hint) with WhatsApp.')),
     );
     await app.repo.refreshUser();
     if (mounted) setState(() => _error = null);
@@ -61,7 +62,7 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
       showSnack(context, n == 1 ? 'Done! 1 listing is waiting for you to publish.' : 'Done! $n listings are waiting for you to publish.');
     } on AppException catch (e) {
       if (!mounted) return;
-      if (e.code == 'PHONE_REQUIRED') {
+      if (e.code == 'PHONE_REQUIRED' || e.code == 'PHONE_VIA_WHATSAPP') {
         await _verifyPhone(hint);
       } else {
         setState(() => _error = e.code == 'PHONE_MISMATCH'
@@ -163,7 +164,7 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
               _Step(
                 n: 2,
                 done: phoneOk,
-                text: phoneOk ? 'Phone confirmed: ${app.user?.phone ?? ''}' : 'Confirm your phone $hint — WhatsApp or SMS code',
+                text: phoneOk ? 'Phone confirmed: ${app.user?.phone ?? ''}' : 'Confirm your phone $hint with WhatsApp',
                 action: phoneOk ? null : ('Confirm phone', () => _verifyPhone(hint)),
               ),
               _Step(n: 3, done: false, text: 'Take the profile and your listings'),
@@ -314,7 +315,7 @@ class _Welcome extends StatelessWidget {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
           const SizedBox(height: 12),
           step('1', 'Create your account', 'Email and a password. Your name is already filled in.'),
-          step('2', 'Confirm your phone $hint', 'With WhatsApp or a code by SMS — choose what is easier.'),
+          step('2', 'Confirm your phone $hint', 'Send one WhatsApp message from this number — it is free.'),
           step('3', 'Take your profile', drafts > 0 ? 'Then check your listings and tap Publish.' : 'And start posting.'),
           const SizedBox(height: 10),
           PrimaryButton(label: 'Take my profile', width: double.infinity, onPressed: onTake),

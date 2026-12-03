@@ -1105,6 +1105,12 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode() async {
+    await _lag();
+    throw AppException('Phone confirmation works on the live site. In demo mode use the code 123456.');
+  }
+
+  @override
   Future<({String code, String number})> startWhatsAppVerification() async {
     await _lag();
     throw AppException('WhatsApp confirmation works on the live site. In demo mode use the code 123456.');

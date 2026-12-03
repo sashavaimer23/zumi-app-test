@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +17,10 @@ import '../../widgets/zicons.dart';
 /// Значок «телефон подтверждён» даётся только за код через WhatsApp или SMS.
 /// Возвращает true через Navigator.pop, если телефон подтверждён.
 class PhoneVerifyScreen extends StatefulWidget {
-  const PhoneVerifyScreen({super.key, this.afterSignup = false, this.reason});
+  const PhoneVerifyScreen({super.key, this.afterSignup = false, this.reason, this.whatsappOnly = false});
+
+  /// «Забрать профиль»: номер подтверждается только через WhatsApp (SMS-отправителя можно подделать)
+  final bool whatsappOnly;
 
   /// Своё пояснение сверху (например, «подтвердите номер из приглашения»)
   final String? reason;
@@ -28,7 +32,7 @@ class PhoneVerifyScreen extends StatefulWidget {
   State<PhoneVerifyScreen> createState() => _PhoneVerifyScreenState();
 }
 
-class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
+class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindingObserver {
   late final _phone = TextEditingController(text: _initialPhone());
   final _code = TextEditingController();
   late final _email = TextEditingController(text: context.read<AppState>().user?.email ?? '');
@@ -38,8 +42,12 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
   bool _loading = false;
   String _sentTo = '';
 
-  // ---- подтверждение через WhatsApp: человек сам пишет нам код ----
-  bool get _waMode => Features.waVerifyNumber != null && !context.read<AppState>().repo.isDemo && !_useCode;
+  // ---- человек сам отправляет нам код: WhatsApp (027) или SMS (048) ----
+  bool get _smsOn => Features.smsVerifyNumber != null && !widget.whatsappOnly;
+  bool get _waMode =>
+      (Features.waVerifyNumber != null || _smsOn) && !context.read<AppState>().repo.isDemo && !_useCode;
+  String _via = 'whatsapp'; // куда человек отправляет код сейчас: whatsapp | sms
+  String? _smsNumber;
   /// «Нет WhatsApp» → код (работает, пока включён тестовый режим кодов 123456;
   /// когда он выключен, сервер настоящие SMS не шлёт — тогда возвращаем к WhatsApp)
   bool _useCode = false;
@@ -55,7 +63,20 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// вернулся из WhatsApp / Сообщений — сразу проверяем (быстрее, чем ждать следующей проверки)
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _waCode != null) _checkConfirmed();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _waPoll?.cancel();
     _phone.dispose();
     _code.dispose();
@@ -134,19 +155,40 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
   Uri _waLink() => Uri.parse(
       'https://wa.me/$_waNumber?text=${Uri.encodeComponent('Zumi code $_waCode — please confirm my number')}');
 
-  Future<void> _startWhatsApp() async {
+  /// SMS с готовым текстом: на iPhone «sms:номер&body=», на Android «sms:номер?body=»
+  Uri _smsLink() {
+    final body = Uri.encodeComponent('Zumi code $_waCode');
+    final sep = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS ? '&' : '?';
+    return Uri.parse('sms:+$_smsNumber${sep}body=$body');
+  }
+
+  Future<void> _openSms() async {
+    final ok = await launchUrl(_smsLink());
+    if (!ok && mounted) showSnack(context, 'Send the code shown below by SMS to the Zumi number.');
+  }
+
+  Future<void> _openCurrent() => _via == 'sms' ? _openSms() : _openWhatsApp();
+
+  Future<void> _start(String via) async {
     setState(() => _loading = true);
     try {
-      final r = await context.read<AppState>().repo.startWhatsAppVerification();
+      final r = await context.read<AppState>().repo.startPhoneCode();
       if (!mounted) return;
       setState(() {
+        _via = via;
         _waCode = r.code;
-        _waNumber = r.number;
+        _waNumber = r.waNumber;
+        _smsNumber = r.smsNumber;
         _waUntil = DateTime.now().add(const Duration(minutes: 15));
       });
-      await _openWhatsApp();
+      if (via == 'sms' && _smsNumber == null) {
+        setState(() => _waCode = null);
+        showSnack(context, 'SMS confirmation is not available yet — please use WhatsApp.');
+        return;
+      }
+      await _openCurrent();
       _waPoll?.cancel();
-      _waPoll = Timer.periodic(const Duration(seconds: 3), (_) => _checkConfirmed());
+      _waPoll = Timer.periodic(const Duration(seconds: 2), (_) => _checkConfirmed());
     } on AppException catch (e) {
       if (mounted) showSnack(context, e.message);
     } catch (e) {
@@ -168,7 +210,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     if (until != null && DateTime.now().isAfter(until)) {
       _waPoll?.cancel();
       if (mounted) setState(() => _waCode = null);
-      if (mounted) showSnack(context, 'The code expired. Tap "Confirm with WhatsApp" again.');
+      if (mounted) showSnack(context, 'The code expired. Tap the button again to get a new one.');
       return;
     }
     _checking = true;
@@ -179,13 +221,18 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     } catch (_) {/* попробуем ещё раз */}
     _checking = false;
     if (!mounted) return;
-    if (state.user?.phoneVerified ?? false) {
+    final u = state.user;
+    // для «забрать профиль» номер, подтверждённый входящим SMS, не годится — ждём подтверждения через WhatsApp
+    final done = (u?.phoneVerified ?? false) && (!widget.whatsappOnly || u?.phoneChannel != 'sms_in');
+    if (done) {
       _waPoll?.cancel();
       showSnack(context, 'Phone number confirmed');
       Navigator.pop(context, true);
     } else if (manual) {
       setState(() {});
-      showSnack(context, 'Not received yet. Make sure you pressed Send in WhatsApp — it can take a few seconds.');
+      showSnack(context, _via == 'sms'
+          ? 'Not received yet. Make sure you pressed Send in Messages — an SMS can take up to a minute.'
+          : 'Not received yet. Make sure you pressed Send in WhatsApp — it can take a few seconds.');
     }
   }
 
@@ -209,23 +256,42 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             )),
           ]),
         );
-    final waButton = SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: FilledButton.icon(
-        onPressed: _loading ? null : (code == null ? _startWhatsApp : _openWhatsApp),
-        style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF25D366),
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-        icon: _loading
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-            : const Icon(ZI.whatsapp, size: 22),
-        label: Text(code == null ? 'Confirm with WhatsApp' : 'Open WhatsApp again',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-      ),
-    );
+    final waOn = Features.waVerifyNumber != null;
+    final sms = _via == 'sms';
+    Widget bigButton({required bool primary, required IconData icon, required String label, VoidCallback? onTap}) =>
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: primary
+              ? FilledButton.icon(
+                  onPressed: _loading ? null : onTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF25D366),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: _loading
+                      ? const SizedBox(
+                          width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                      : Icon(icon, size: 22),
+                  label: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                )
+              : OutlinedButton.icon(
+                  onPressed: _loading ? null : onTap,
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Zc.green, width: 1.4),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: Icon(icon, size: 20, color: Zc.green),
+                  label: Text(label,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
+                ),
+        );
+    final orRow = const Row(children: [
+      Expanded(child: Divider(color: Zc.lightGrey)),
+      Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or', style: TextStyle(color: Zc.grey))),
+      Expanded(child: Divider(color: Zc.lightGrey)),
+    ]);
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !widget.afterSignup,
@@ -243,7 +309,8 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
           children: [
             const Icon(ZI.mobile, size: 48, color: Zc.orange),
             const SizedBox(height: 18),
-            Text(code == null ? 'Verify your phone' : 'Press Send in WhatsApp', style: zHeadline(context, size: 34)),
+            Text(code == null ? 'Verify your phone' : (sms ? 'Press Send in Messages' : 'Press Send in WhatsApp'),
+                style: zHeadline(context, size: 34)),
             if (widget.reason != null && code == null) ...[
               const SizedBox(height: 8),
               Text(widget.reason!, style: const TextStyle(fontSize: 15, color: Zc.orange, height: 1.35)),
@@ -251,55 +318,59 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             const SizedBox(height: 10),
             Text(
               code == null
-                  ? 'You do this only once. You need it to publish a listing and to see phone numbers in listings — '
-                      'and your listings show "Number checked".'
-                  : 'WhatsApp opened with a ready message to Zumi. Send it, then come back here — '
+                  ? 'You do this only once — send us one message and your number is confirmed by itself. '
+                      'You need it to publish a listing and to see phone numbers in listings.'
+                  : '${sms ? 'Messages' : 'WhatsApp'} opened with a ready message to Zumi. Send it, then come back here — '
                       'your number is confirmed by itself.',
               style: const TextStyle(color: Zc.grey, fontSize: 15, height: 1.4),
             ),
             const SizedBox(height: 22),
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              decoration: BoxDecoration(color: Zc.white, borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Zc.lightGrey)),
-              child: Column(children: [
-                step('1', 'Tap the green button — WhatsApp opens with a message to Zumi.'),
-                step('2', 'Press Send. Use the WhatsApp number you want on Zumi — that number gets confirmed.'),
-                step('3', 'Come back here. It takes a few seconds.'),
-              ]),
-            ),
-            const SizedBox(height: 24),
-            waButton,
             if (code == null) ...[
-              const SizedBox(height: 14),
-              const Row(children: [
-                Expanded(child: Divider(color: Zc.lightGrey)),
-                Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or', style: TextStyle(color: Zc.grey))),
-                Expanded(child: Divider(color: Zc.lightGrey)),
-              ]),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Zc.green, width: 1.4),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  onPressed: _loading
-                      ? null
-                      : () => setState(() {
-                            _waPoll?.cancel();
-                            _useCode = true;
-                            _channel = 'sms';
-                          }),
-                  icon: const Icon(ZI.phone, size: 20, color: Zc.green),
-                  label: const Text('Get a code by SMS',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
+              // способы: WhatsApp (бесплатно) и SMS (обычное SMS по вашему тарифу)
+              if (waOn)
+                bigButton(primary: true, icon: ZI.whatsapp, label: 'Confirm with WhatsApp', onTap: () => _start('whatsapp')),
+              if (waOn && _smsOn) ...[const SizedBox(height: 14), orRow, const SizedBox(height: 14)],
+              if (_smsOn)
+                bigButton(primary: !waOn, icon: ZI.phone, label: 'Confirm by SMS', onTap: () => _start('sms')),
+              if (_smsOn) ...[
+                const SizedBox(height: 6),
+                const Text('One normal SMS at your network\'s price. WhatsApp is free.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Zc.grey)),
+              ],
+              // SMS ещё не подключено — пока включён тестовый режим, работает код 123456
+              if (!_smsOn && !widget.whatsappOnly) ...[
+                const SizedBox(height: 14),
+                orRow,
+                const SizedBox(height: 14),
+                bigButton(
+                  primary: false,
+                  icon: ZI.phone,
+                  label: 'Get a code by SMS',
+                  onTap: () => setState(() {
+                    _waPoll?.cancel();
+                    _useCode = true;
+                    _channel = 'sms';
+                  }),
                 ),
+              ],
+              const SizedBox(height: 22),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                decoration: BoxDecoration(
+                    color: Zc.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Zc.lightGrey)),
+                child: Column(children: [
+                  step('1', 'Tap a button — WhatsApp or Messages opens with a ready message to Zumi.'),
+                  step('2', 'Press Send from the phone number you want on Zumi — that number gets confirmed.'),
+                  step('3', 'Come back here. It takes a few seconds.'),
+                ]),
               ),
-            ],
-            if (code != null) ...[
+            ] else ...[
+              bigButton(
+                primary: true,
+                icon: sms ? ZI.phone : ZI.whatsapp,
+                label: sms ? 'Open Messages again' : 'Open WhatsApp again',
+                onTap: _openCurrent,
+              ),
               const SizedBox(height: 18),
               const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -318,15 +389,27 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(color: Zc.orangeSoft, borderRadius: BorderRadius.circular(12)),
                 child: Text(
-                  'WhatsApp did not open? Send the code $code to ${_prettyNumber(_waNumber!)} on WhatsApp. '
-                  'The code works for 15 minutes.',
+                  sms
+                      ? 'On a computer, or Messages did not open? Send an SMS with the text "Zumi code $code" '
+                          'to ${_prettyNumber(_smsNumber!)} from your phone. The code works for 15 minutes.'
+                      : 'WhatsApp did not open? Send the code $code to ${_prettyNumber(_waNumber!)} on WhatsApp. '
+                          'The code works for 15 minutes.',
                   style: const TextStyle(fontSize: 13, height: 1.35),
+                ),
+              ),
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    _waPoll?.cancel();
+                    _waCode = null;
+                  }),
+                  child: const Text('Choose another way', style: TextStyle(color: Zc.grey)),
                 ),
               ),
             ],
             const SizedBox(height: 20),
             const Text(
-              'No WhatsApp on your phone? Write to us in Profile → Help & support and we will help you confirm it.',
+              'Something does not work? Write to us in Profile → Help & support and we will help you confirm it.',
               style: TextStyle(fontSize: 12, color: Zc.grey, height: 1.35),
             ),
           ],
@@ -334,6 +417,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
       ),
     );
   }
+
 
   @override
   Widget build(BuildContext context) {

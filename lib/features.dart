@@ -18,6 +18,9 @@ class Features {
   /// null — подтверждение через WhatsApp ещё не подключено (используется старый экран с кодом).
   static String? waVerifyNumber;
 
+  /// 048: номер Zumi для подтверждения по SMS (человек сам отправляет SMS). null — кнопки SMS нет.
+  static String? smsVerifyNumber;
+
   /// Стоп-слова чата (меняются в Admin → Risk): при них арендатор видит баннер «не платите заранее»
   static List<String> chatStopWords = const [];
 

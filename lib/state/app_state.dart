@@ -42,6 +42,8 @@ class AppState extends ChangeNotifier {
     final ads = (f['ads'] as bool?) ?? false;
     final wa = (f['wa_verify'] as String?)?.trim();
     final waNum = (wa == null || wa.isEmpty) ? null : wa;
+    final sms = (f['sms_verify'] as String?)?.trim();
+    final smsNum = (sms == null || sms.isEmpty) ? null : sms;
     final billing = (f['billing'] as bool?) ?? false;
     final rooms = (f['rooms'] as bool?) ?? false;
     final personalize = (f['personalize'] as bool?) ?? false;
@@ -57,6 +59,7 @@ class AppState extends ChangeNotifier {
         .toList();
     Features.chatStopWords = words;
     if (promo == Features.promotion && ads == Features.ads && waNum == Features.waVerifyNumber &&
+        smsNum == Features.smsVerifyNumber &&
         billing == Features.billing && rooms == Features.rooms) {
       return;
     }
@@ -65,6 +68,7 @@ class AppState extends ChangeNotifier {
     Features.promotion = promo;
     Features.ads = ads;
     Features.waVerifyNumber = waNum;
+    Features.smsVerifyNumber = smsNum;
     notifyListeners();
   }
 

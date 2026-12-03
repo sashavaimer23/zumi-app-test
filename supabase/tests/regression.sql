@@ -1075,4 +1075,38 @@ select zt.ok('047: report is only for the team (or the SQL Editor)',
   and not has_function_privilege('anon', 'public.click_report(int)', 'execute'));
 select set_config('request.jwt.claim.sub', '', false);
 
+
+-- ---------- 048: подтверждение по SMS (человек сам отправляет SMS) ----------
+reset role;
+update app_settings set value = '260970000999' where key = 'sms_verify_number';
+insert into auth.users(id, email, raw_user_meta_data) values
+ ('a0000000-0000-0000-0000-00000000c481', 'sms48@x.zm', '{"full_name":"Sms User","role":"agent","terms_accepted":true}');
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+create temp table t48b as select public.admin_create_invite('Sms Agent', null, '0965550481') as j;
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select zt.ok('048: the app knows the Zumi SMS number', public.app_flags()->>'sms_verify' = '260970000999');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c481', false);
+create temp table t48 as select public.start_phone_code() as j;
+grant select on t48 to authenticated;
+select zt.ok('048: one code for WhatsApp and SMS', (select length(j->>'code') = 6 and j->>'sms_number' = '260970000999' from t48));
+reset role;
+select zt.ok('048: wrong code is refused', public.confirm_sms_code('Zumi code 000000', '0965550481') in ('expired', 'unknown'));
+select zt.ok('048: SMS from the person confirms the number it was sent from',
+  public.confirm_sms_code('Zumi code ' || (select j->>'code' from t48), '0965550481') = 'ok');
+select zt.ok('048: number saved in international format, confirmed via incoming SMS',
+  (select phone = '+260965550481' and phone_verified_at is not null and phone_verify_channel = 'sms_in'
+     from profiles where id = 'a0000000-0000-0000-0000-00000000c481'));
+select zt.ok('048: a code works only once', public.confirm_sms_code('Zumi code ' || (select j->>'code' from t48), '0965550481') = 'expired');
+select zt.ok('048: only the server function may confirm', not has_function_privilege('anon', 'public.confirm_sms_code(text,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.confirm_sms_code(text,text)', 'execute'));
+-- «забрать профиль» — только с номером, подтверждённым через WhatsApp
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c481', false);
+select zt.err('048: a number confirmed by incoming SMS cannot take a profile', 'PHONE_VIA_WHATSAPP',
+  format('select public.claim_profile(%L)', (select j->>'token' from t48b)));
+update app_settings set value = '' where key = 'sms_verify_number';
+select set_config('request.jwt.claim.sub', '', false);
+
 select zt.ok('ALL CHECKS PASSED', true);

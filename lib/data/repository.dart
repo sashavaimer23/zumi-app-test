@@ -210,6 +210,8 @@ abstract class Repository {
 
   /// Подтверждение через WhatsApp: одноразовый код и номер Zumi, куда его отправить
   Future<({String code, String number})> startWhatsAppVerification();
+  /// 048: один код для WhatsApp и SMS (человек сам отправляет его на номер Zumi)
+  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode();
 
   /// Отзыв о приложении: оценка 1–5, что не работает, комментарий
   Future<void> sendAppFeedback({required int rating, required List<String> issues, String? comment});
