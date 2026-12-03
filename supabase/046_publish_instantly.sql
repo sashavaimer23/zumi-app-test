@@ -4,9 +4,9 @@
 --  Было: объявления новых людей ждали проверки команды («Listings to check»).
 --  Стало (выключатель app_settings.premoderation = 'false', по умолчанию):
 --   • опубликовал — объявление сразу в поиске (и подготовленные командой — тоже, после Publish);
---   • в админке «New listings» — свежие объявления: «Looks OK» (просмотрено) или «Take down» (снять);
---   • защита от мошенников (042) работает как раньше: подозрительное объявление само уходит на проверку
---     и в поиске не видно, пока команда не решит;
+--   • в админке «New listings» — свежие объявления: Open / Hide (снять с причиной) / Block (аккаунт);
+--   • защита от мошенников (042) больше не прячет объявления — подозрительные отмечаются
+--     в Admin → Risk и письмом команде, решение (Hide / Block) — за командой;
 --   • правила публикации как были: лимит, подтверждённый телефон, лицензия (если включено).
 --  Вернуть проверку до публикации: update app_settings set value = 'true' where key = 'premoderation';
 --  Ничего не удаляет и не меняет правила доступа (RLS).
@@ -131,16 +131,42 @@ begin
   execute v_src;
 end $mig$;
 
--- ---------- 6. то, что уже ждёт проверки (кроме отложенных защитой от мошенников), — в поиск ----------
+-- ---------- 5b. защита от мошенников больше не прячет объявления — только отмечает для команды ----------
+-- (когда проверка до публикации выключена; включите premoderation — и прятать снова будет)
+do $mig$
+declare v_src text;
+begin
+  select pg_get_functiondef('public.risk_recalc(uuid)'::regprocedure) into v_src;
+  if v_src is null or position('risk_flag' in v_src) > 0 then return; end if;
+  v_src := replace(v_src,
+'    if l.status = ''active'' then
+      update properties set status = ''pending'', approved_at = null,',
+'    if l.status = ''active'' and not public._premoderation_on() then
+      -- 046: не прячем, только сообщаем команде (не чаще раза в сутки на объявление)
+      if not exists (select 1 from risk_alerts where property_id = l.id and created_at > now() - interval ''1 day'') then
+        insert into risk_alerts (property_id, score, action) values (l.id, s, ''flag'');
+        perform public._audit_sys(''risk_flag'', ''listing'', l.id::text, format(''risk %s'', s));
+      end if;
+    elsif l.status = ''active'' then
+      update properties set status = ''pending'', approved_at = null,');
+  if position('risk_flag' in v_src) = 0 then
+    raise notice 'risk_recalc: layout changed — safety check still hides suspicious listings';
+    return;
+  end if;
+  execute v_src;
+end $mig$;
+
+-- ---------- 6. всё, что уже ждёт проверки, — в поиск ----------
 do $mig$
 declare r record; v_ok int := 0; v_skip int := 0;
 begin
   if public._premoderation_on() then return; end if;
   for r in select id from properties
-            where status = 'pending' and moderation_note is null and not is_demo and owner_id is not null
+            where status = 'pending' and not is_demo and owner_id is not null
   loop
     begin
-      update properties set status = 'active', approved_at = now(), confirmed_at = now() where id = r.id;
+      update properties set status = 'active', approved_at = now(), confirmed_at = now(), moderation_note = null
+       where id = r.id;
       v_ok := v_ok + 1;
     exception when others then
       v_skip := v_skip + 1;   -- например, у автора не подтверждён телефон — остаётся на проверке
@@ -154,4 +180,5 @@ select not public._premoderation_on() as instant_ok,
        (select count(*) from information_schema.columns
          where table_name = 'properties' and column_name in ('team_checked_at', 'team_checked_by')) = 2 as columns_ok,
        position('team_checked_at' in pg_get_functiondef('public.admin_stats()'::regprocedure)) > 0 as counter_ok,
+       position('risk_flag' in pg_get_functiondef('public.risk_recalc(uuid)'::regprocedure)) > 0 as risk_ok,
        (select count(*) from properties where status = 'pending') as still_waiting;

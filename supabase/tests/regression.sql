@@ -1030,6 +1030,8 @@ select zt.ok('046: prepared listing goes live right after Publish',
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000005', false);
 select zt.ok('046: the team sees new listings to look at',
   'b0000000-0000-0000-0000-000000000461'::uuid in (select public.admin_new_listings(14)));
+select zt.ok('046: safety check only flags suspicious listings for the team (does not hide them)',
+  position('risk_flag' in pg_get_functiondef('public.risk_recalc(uuid)'::regprocedure)) > 0);
 select zt.ok('046: admin counter includes new unchecked listings', (public.admin_stats()->>'listings_new')::int >= 2);
 select public.admin_check_listing('b0000000-0000-0000-0000-000000000461');
 select zt.ok('046: "Looks OK" removes it from the list',

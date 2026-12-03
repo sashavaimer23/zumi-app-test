@@ -105,7 +105,18 @@ function compose(it: Item, site: string): { subject: string; title: string; body
       };
     }
     case "risk_alert":
-      // команде Zumi: подозрительное объявление автоматически ушло на проверку (миграция 042)
+      // команде Zumi: подозрительное объявление (042). С 046 — не прячется ('flag'), решает команда
+      if (d.action === "flag") {
+        return {
+          subject: `⚠️ Risk ${d.score}: "${d.title}" — please check`,
+          title: "A listing looks suspicious",
+          body: `<b>${esc(d.title)}</b><br><br>Risk score: <b>${esc(d.score)}</b>` +
+            (d.reason ? `<br>Main reason: ${esc(d.reason)}` : "") +
+            `<br><br>It is still in search. Open Admin → Risk or New listings: hide it or block the account if needed.`,
+          button: "Open Admin → Risk",
+          link: `${site}/?open=admin_risk`,
+        };
+      }
       return {
         subject: `⚠️ Risk ${d.score}: "${d.title}" sent to review`,
         title: "A listing needs your check",

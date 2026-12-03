@@ -51,12 +51,27 @@ class _ListingsQueueState extends State<_ListingsQueue> {
     }
   }
 
-  /// уже в поиске: «в порядке» или снять
-  Future<void> _looksOk(Property p) async {
+  /// Open: посмотреть объявление — оно считается просмотренным и уходит из списка
+  Future<void> _openFresh(Property p) async {
+    final repo = context.read<AppState>().repo;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyScreen(property: p)));
     try {
-      await context.read<AppState>().repo.adminCheckListing(p.id);
+      await repo.adminCheckListing(p.id);
+    } catch (_) {}
+    if (mounted) _reload();
+  }
+
+  /// Block: заблокировать аккаунт автора (все его объявления скрываются)
+  Future<void> _block(Property p) async {
+    if (p.ownerId == null) return;
+    final note = await _askNote(context, 'Block ${p.contactName ?? 'this account'}? All their listings are hidden.',
+        ['Scam / fake listings', 'Asks for money before viewing', 'Spam', 'Fake account']);
+    if (note == null) return;
+    try {
+      await context.read<AppState>().repo.adminReviewAccount(p.ownerId!, 'ban', note: note);
       if (!mounted) return;
-      showSnack(context, 'Marked as checked');
+      context.read<AppState>().dataChanged();
+      showSnack(context, 'Account blocked');
       _reload();
     } catch (e) {
       if (mounted) showSnack(context, '$e');
@@ -64,13 +79,13 @@ class _ListingsQueueState extends State<_ListingsQueue> {
   }
 
   Future<void> _takeDown(Property p) async {
-    final note = await _askNote(context, 'Take down — tell the author why', _reasons);
+    final note = await _askNote(context, 'Hide this listing — tell the author why', _reasons);
     if (note == null) return;
     try {
       await context.read<AppState>().repo.adminReviewListing(p.id, false, note: note);
       if (!mounted) return;
       context.read<AppState>().dataChanged();
-      showSnack(context, 'Taken down — the author sees the reason');
+      showSnack(context, 'Hidden — the author sees the reason');
       _reload();
     } catch (e) {
       if (mounted) showSnack(context, '$e');
@@ -112,8 +127,8 @@ class _ListingsQueueState extends State<_ListingsQueue> {
   Widget build(BuildContext context) {
     return _Page(
       title: 'New listings',
-      subtitle: 'Listings go into search at once. Have a look at the new ones: "Looks OK" — checked, '
-          '"Take down" — hide it and tell the author why. Suspicious ones are held by the safety check and wait here.',
+      subtitle: 'Every listing goes into search at once. Have a look at the new ones: Open — look at it '
+          '(then it leaves this list), Hide — take it off Zumi and tell the author why, Block — block the account.',
       child: _Loader<(List<Property>, List<Property>)>(
         future: _future,
         builder: (data) {
@@ -124,7 +139,7 @@ class _ListingsQueueState extends State<_ListingsQueue> {
               Text('Waiting for your decision (${waiting.length})',
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Zc.green)),
               const SizedBox(height: 4),
-              const Text('Not in search yet — held by the safety check or sent back for review.',
+              const Text('Not in search yet — sent back for review earlier.',
                   style: TextStyle(fontSize: 13, color: Zc.grey)),
               const SizedBox(height: 10),
               for (final p in waiting)
@@ -144,9 +159,9 @@ class _ListingsQueueState extends State<_ListingsQueue> {
               const SizedBox(height: 10),
               for (final p in fresh)
                 _card(p, [
-                  _actionBtn('Looks OK', () => _looksOk(p), primary: true),
-                  _open(p),
-                  _actionBtn('Take down', () => _takeDown(p), danger: true),
+                  _actionBtn('Open', () => _openFresh(p), primary: true),
+                  _actionBtn('Hide', () => _takeDown(p)),
+                  _actionBtn('Block', () => _block(p), danger: true),
                 ]),
             ],
           ]);
