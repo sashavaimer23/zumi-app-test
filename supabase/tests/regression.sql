@@ -889,4 +889,117 @@ select public.set_personalize(true);
 select set_config('request.jwt.claim.sub', '', false);
 select zt.ok('043: app flags include personalize', (public.app_flags()->>'personalize')::boolean);
 
+-- ---------- 044: команда готовит объявления, агент публикует ----------
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000005', false);  -- модератор команды
+create temp table t44 as select public.admin_create_draft('a0000000-0000-0000-0000-0000000000f1',
+  jsonb_build_object('title','Garden flat prepared by team','description','2 bed flat','deal_type','rent',
+    'property_type','apartment','price','9,500','bedrooms',2,'area_id',(select min(id) from areas))) as id;
+select zt.ok('044: team draft belongs to the agent, status prepared, team member recorded',
+  (select owner_id = 'a0000000-0000-0000-0000-0000000000f1' and status = 'prepared'
+          and prepared_by = 'a0000000-0000-0000-0000-000000000005' and price = 9500
+     from properties where id = (select id from t44)));
+select zt.ok('044: who created it is in the audit log',
+  exists (select 1 from admin_audit where action = 'team_draft_created' and target_id = (select id::text from t44)
+            and admin_id = 'a0000000-0000-0000-0000-000000000005'));
+select set_config('request.jwt.claim.sub', '', false);
+select zt.ok('044: prepared listing is not public',
+  not exists (select 1 from property_feed where id = (select id from t44)));
+select zt.ok('044: prepared listing does not take a slot',
+  (select used from public.listing_quota('a0000000-0000-0000-0000-0000000000f1'))
+  = (select count(*)::int from properties where owner_id = 'a0000000-0000-0000-0000-0000000000f1'
+       and status in ('active','draft','pending') and not is_demo));
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f3', false);
+select zt.err('044: not a team member — cannot prepare listings', 'NOT_ADMIN',
+  $q$select public.admin_create_draft('a0000000-0000-0000-0000-0000000000f1', '{"title":"x","deal_type":"rent","property_type":"house","price":1}')$q$);
+select zt.err('044: someone else cannot publish the agent''s draft', 'NOT_PREPARED',
+  format('select public.publish_prepared(%L)', (select id from t44)));
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+select zt.err('044: only agents get team drafts', 'NOT_AN_AGENT',
+  $q$select public.admin_create_draft('a0000000-0000-0000-0000-0000000000f4', '{"title":"x home","deal_type":"rent","property_type":"house","price":1}')$q$);
+select zt.err('044: never into a team account', 'TEAM_ACCOUNT',
+  $q$select public.admin_create_draft('a0000000-0000-0000-0000-000000000005', '{"title":"x home","deal_type":"rent","property_type":"house","price":1}')$q$);
+select zt.ok('044: table import — good rows saved, bad rows explained',
+  (select count(*) filter (where (r->>'ok')::boolean) = 1
+          and count(*) filter (where r->>'error' like '%PRICE_REQUIRED%') = 1
+          and count(*) filter (where r->>'error' like '%UNKNOWN_AREA%') = 1
+     from jsonb_array_elements(public.admin_import_drafts('a0000000-0000-0000-0000-0000000000f1', jsonb_build_array(
+       jsonb_build_object('title','Plot in Chalala','deal_type','sale','property_type','plot','price','350000'),
+       jsonb_build_object('title','No price house','deal_type','rent','property_type','house','price',''),
+       jsonb_build_object('title','Nowhere flat','deal_type','rent','property_type','flat','price','5000','area','Atlantis')))) r));
+select public.admin_set_draft_images((select id from t44),
+  '[{"url":"https://x.supabase.co/a.jpg","thumb_url":"https://x.supabase.co/a_t.jpg"},{"url":"https://x.supabase.co/b.jpg"}]');
+select zt.ok('044: team adds photos to the draft', (select count(*) = 2 from property_images where property_id = (select id from t44)));
+-- агент публикует сам
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f1', false);
+select zt.ok('044: agent publishes — trusted agent goes live, then it takes a slot',
+  public.publish_prepared((select id from t44)) = 'active'
+  and (select status = 'active' and approved_at is not null from properties where id = (select id from t44)));
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+select zt.err('044: team cannot touch a published listing', 'NOT_PREPARED',
+  format($q$select public.admin_set_draft_images(%L, '[]')$q$, (select id from t44)));
+-- лимит проверяется при публикации
+select public.admin_create_draft('a0000000-0000-0000-0000-0000000000f2',
+  '{"title":"Over the limit flat","deal_type":"rent","property_type":"apartment","price":"7000"}');
+update profiles set extra_listing_slots = -1000 where id = 'a0000000-0000-0000-0000-0000000000f2';
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000f2', false);
+select zt.err('044: limit is checked when the agent publishes', 'LISTING_LIMIT_REACHED',
+  format('select public.publish_prepared(%L)',
+         (select id from properties where title = 'Over the limit flat')));
+update profiles set extra_listing_slots = 0 where id = 'a0000000-0000-0000-0000-0000000000f2';
+select zt.ok('044: email to the agent is wired in', position('team_drafts' in pg_get_functiondef('public.email_due(int)'::regprocedure)) > 0);
+
+-- ---------- 045: «забрать профиль» ----------
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+create temp table t45 as select public.admin_create_invite('Grace Phiri', 'Phiri Homes', '0977 000 111') as j;
+select zt.ok('045: only the hash of the link is stored',
+  (select token_hash = public._invite_hash((select j->>'token' from t45)) and phone = '+260977000111'
+     from agent_invites where id = ((select j->>'id' from t45))::uuid));
+select public.admin_create_invite_draft(((select j->>'id' from t45))::uuid,
+  '{"title":"Prepared 3 bed house","deal_type":"rent","property_type":"house","price":"12000","bedrooms":3}');
+select zt.err('045: phone that already has an account — use the agent''s account instead', 'PHONE_HAS_ACCOUNT',
+  $q$select public.admin_create_invite('Someone', null, '+260 96 5550501')$q$);
+select zt.err('045: one open invite per phone', 'INVITE_EXISTS',
+  $q$select public.admin_create_invite('Grace again', null, '+260977000111')$q$);
+select set_config('request.jwt.claim.sub', '', false);
+select zt.ok('045: drafts of an unclaimed profile are not public',
+  not exists (select 1 from property_feed where title = 'Prepared 3 bed house'));
+select zt.ok('045: the link shows name, masked phone and number of drafts',
+  (select (j->>'ok')::boolean and (j->>'drafts')::int = 1 and j->>'phone_hint' not like '%000111%'
+     from (select public.claim_invite_info((select j->>'token' from t45)) j) x));
+select zt.ok('045: a wrong link says not found', (public.claim_invite_info('nope')->>'reason') = 'not_found');
+insert into auth.users(id, email, raw_user_meta_data) values
+ ('a0000000-0000-0000-0000-0000000000c1', 'grace@x.zm', '{"full_name":"","role":"owner","terms_accepted":true}'),
+ ('a0000000-0000-0000-0000-0000000000c2', 'other@x.zm', '{"full_name":"Other","role":"owner","terms_accepted":true}');
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
+select zt.err('045: phone must be confirmed with a code first', 'PHONE_REQUIRED',
+  format('select public.claim_invite(%L)', (select j->>'token' from t45)));
+update profiles set phone = '+260 96 5550777', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c2';
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c2', false);
+select zt.err('045: a different confirmed phone cannot take the profile', 'PHONE_MISMATCH',
+  format('select public.claim_invite(%L)', (select j->>'token' from t45)));
+update profiles set phone = '+260977000111', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c1';
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
+select zt.ok('045: matching phone takes the profile and drafts',
+  public.claim_invite((select j->>'token' from t45)) = 1
+  and (select role = 'agent' and full_name = 'Grace Phiri' and agency_name = 'Phiri Homes'
+         from profiles where id = 'a0000000-0000-0000-0000-0000000000c1')
+  and (select owner_id = 'a0000000-0000-0000-0000-0000000000c1' and status = 'prepared'
+         from properties where title = 'Prepared 3 bed house'));
+select zt.err('045: the link works only once', 'INVITE_NOT_FOUND',
+  format('select public.claim_invite(%L)', (select j->>'token' from t45)));
+-- просроченная ссылка и уборка через 30 дней
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+create temp table t45b as select public.admin_create_invite('Old Invite', null, '0977 000 222') as j;
+select public.admin_create_invite_draft(((select j->>'id' from t45b))::uuid,
+  '{"title":"Forgotten draft","deal_type":"sale","property_type":"land","price":"100000"}');
+update agent_invites set expires_at = now() - interval '1 day' where id = ((select j->>'id' from t45b))::uuid;
+select zt.ok('045: expired link says expired', (public.claim_invite_info((select j->>'token' from t45b))->>'reason') = 'expired');
+update agent_invites set created_at = now() - interval '31 days' where id = ((select j->>'id' from t45b))::uuid;
+select public.cleanup_agent_invites();
+select zt.ok('045: after 30 days unused invite and its drafts are deleted',
+  not exists (select 1 from properties where title = 'Forgotten draft')
+  and not exists (select 1 from agent_invites where id = ((select j->>'id' from t45b))::uuid)
+  and exists (select 1 from properties where title = 'Prepared 3 bed house'));
+select set_config('request.jwt.claim.sub', '', false);
+
 select zt.ok('ALL CHECKS PASSED', true);

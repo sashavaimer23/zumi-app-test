@@ -8798,3 +8798,524 @@ begin
       $c$delete from public.interest_events where created_at < now() - interval '180 days'$c$);
   end if;
 end $$;
+
+-- =====================================================================
+--  Zumi — 044: команда готовит объявления за агента, агент сам публикует
+--
+--  Как работает:
+--   • команда (Admin → New accounts → карточка агента) создаёт объявление или импортирует
+--     таблицу CSV — объявления попадают в аккаунт агента со статусом «prepared»
+--     («подготовлено командой»): публично не видны, в лимит не идут, модерация их не трогает;
+--   • агент получает письмо «Your listings are ready — review and publish», в «My listings»
+--     видит пометку «Prepared by Zumi team» и кнопку «Publish»;
+--   • опубликовать может только сам агент — дальше всё как обычно: лимит, подтверждённый телефон,
+--     лицензия ZIEA (если правило включено), модерация, проверка на мошенников (042);
+--   • кто из команды что сделал — в журнале admin_audit.
+--
+--  Ничего не удаляет и не меняет правила доступа (RLS). Меняет:
+--   • список статусов объявления: добавлен 'prepared';
+--   • moderate_new_listing и enforce_listing_limit: одна строка «prepared не трогать» в начале,
+--     остальное — как было;
+--   • email_due: добавлено письмо агенту о подготовленных объявлениях (остальные письма как были).
+--  Правило «аккаунт команды не публикует от своего имени» (no_team_listings) не меняется:
+--  объявление всегда принадлежит агенту, команда только его готовит.
+--  Откат: supabase/044_team_drafts_rollback.sql
+-- =====================================================================
+
+-- ---------- 1. новый статус и кто подготовил ----------
+alter table public.properties drop constraint if exists properties_status_check;
+alter table public.properties add constraint properties_status_check
+  check (status in ('draft', 'prepared', 'pending', 'active', 'sold', 'rented', 'archived'));
+
+alter table public.properties add column if not exists prepared_by uuid references public.profiles(id) on delete set null;
+alter table public.properties add column if not exists prepared_at timestamptz;
+create index if not exists properties_prepared_idx on public.properties (owner_id) where status = 'prepared';
+
+-- ---------- 2. модерация и лимит не трогают подготовленное командой ----------
+create or replace function public.moderate_new_listing()
+returns trigger language plpgsql security definer set search_path = public, extensions as $$
+begin
+  -- 044: подготовлено командой — ждёт, пока агент сам опубликует
+  if new.status = 'prepared' then
+    new.approved_at := null;
+    return new;
+  end if;
+  if new.is_demo or new.owner_id is null then
+    new.approved_at := coalesce(new.approved_at, now());
+    return new;
+  end if;
+  -- сразу в поиск — только проверенным (риск объявления пересчитается после вставки и фото)
+  if public._trusted(new.owner_id) then
+    new.approved_at := now();
+  else
+    new.status := 'pending';
+    new.approved_at := null;
+  end if;
+  new.moderation_note := null;
+  return new;
+end $$;
+
+create or replace function public.enforce_listing_limit()
+returns trigger language plpgsql security definer set search_path = public, extensions as $$
+declare q record;
+begin
+  -- 044: подготовленное командой место не занимает — лимит проверится при публикации
+  if new.status = 'prepared' then return new; end if;
+  if new.is_demo or new.owner_id is null then return new; end if;
+  if tg_op = 'UPDATE' and not (new.status in ('active', 'draft', 'pending')
+                               and old.status not in ('active', 'draft', 'pending')) then
+    return new;
+  end if;
+  select * into q from public.listing_quota(new.owner_id);
+  if q.used >= q.allowed then
+    raise exception 'LISTING_LIMIT_REACHED' using hint = 'Buy an extra listing slot';
+  end if;
+  return new;
+end $$;
+
+-- ---------- 3. общий «сборщик» черновика из данных (форма и таблица) ----------
+-- p: {"title","description","deal_type":"rent|sale","property_type","price","currency":"ZMW|USD",
+--     "rent_period":"month|day","bedrooms","bathrooms","area_sqm","area_id" или "area" (название района),
+--     "address","lat","lng","contact_phone","amenities":[…],"units_total","units_available","advance_months"}
+create or replace function public._make_prepared(p_owner uuid, p jsonb, p_invite uuid default null)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_id    uuid;
+  v_area  areas%rowtype;
+  v_deal  text := lower(trim(coalesce(p->>'deal_type', '')));
+  v_type  text := lower(trim(coalesce(p->>'property_type', '')));
+  v_price numeric := nullif(regexp_replace(coalesce(p->>'price', ''), '[^0-9.]', '', 'g'), '')::numeric;
+  v_title text := left(trim(coalesce(p->>'title', '')), 120);
+  v_lat   float8 := nullif(p->>'lat', '')::float8;
+  v_lng   float8 := nullif(p->>'lng', '')::float8;
+  v_phone text;
+  v_name  text;
+begin
+  if v_deal in ('buy', 'for sale') then v_deal := 'sale'; end if;
+  if v_deal in ('rental', 'to rent', 'for rent') then v_deal := 'rent'; end if;
+  if v_deal not in ('rent', 'sale') then raise exception 'BAD_DEAL_TYPE'; end if;
+  if v_type in ('flat', 'apartments') then v_type := 'apartment'; end if;
+  if v_type in ('plot', 'plots') then v_type := 'land'; end if;
+  if v_type in ('houses') then v_type := 'house'; end if;
+  if v_type not in ('house', 'apartment', 'townhouse', 'land', 'commercial', 'office', 'room') then
+    raise exception 'BAD_PROPERTY_TYPE';
+  end if;
+  if length(v_title) < 3 then raise exception 'TITLE_REQUIRED'; end if;
+  if v_price is null or v_price <= 0 then raise exception 'PRICE_REQUIRED'; end if;
+
+  if nullif(p->>'area_id', '') is not null then
+    select * into v_area from areas where id = (p->>'area_id')::int;
+  elsif nullif(trim(p->>'area'), '') is not null then
+    select * into v_area from areas where lower(name) = lower(trim(p->>'area')) order by id limit 1;
+    if not found then raise exception 'UNKNOWN_AREA'; end if;
+  end if;
+
+  if p_owner is not null then
+    select coalesce(nullif(trim(agency_name), ''), full_name), phone into v_name, v_phone from profiles where id = p_owner;
+  else
+    select coalesce(nullif(trim(agency_name), ''), full_name), phone into v_name, v_phone from agent_invites where id = p_invite;
+  end if;
+
+  insert into properties (owner_id, title, description, deal_type, property_type, price, currency, rent_period,
+                          bedrooms, bathrooms, area_sqm, amenities, area_id, location, address,
+                          contact_phone, contact_name, units_total, units_available, advance_months,
+                          status, prepared_by, prepared_at, invite_id)
+  values (p_owner, v_title, left(trim(coalesce(p->>'description', '')), 4000), v_deal, v_type, v_price,
+          case when upper(coalesce(p->>'currency', '')) = 'USD' then 'USD' else 'ZMW' end,
+          case when v_deal = 'rent' then
+                 case when lower(coalesce(p->>'rent_period', '')) = 'day' then 'day' else 'month' end end,
+          case when v_type = 'land' then null else nullif(p->>'bedrooms', '')::int end,
+          case when v_type = 'land' then null else nullif(p->>'bathrooms', '')::int end,
+          nullif(regexp_replace(coalesce(p->>'area_sqm', ''), '[^0-9.]', '', 'g'), '')::numeric,
+          coalesce((select array_agg(x) from jsonb_array_elements_text(
+                      case when jsonb_typeof(p->'amenities') = 'array' then p->'amenities' else '[]'::jsonb end) x),
+                   '{}'),
+          v_area.id,
+          case when v_lat is not null and v_lng is not null
+               then st_setsrid(st_makepoint(v_lng, v_lat), 4326)::geography
+               when v_area.id is not null then v_area.center
+               else st_setsrid(st_makepoint(28.2833, -15.4167), 4326)::geography end,
+          nullif(trim(coalesce(p->>'address', '')), ''),
+          coalesce(nullif(trim(p->>'contact_phone'), ''), v_phone, ''),
+          v_name,
+          nullif(p->>'units_total', '')::int, nullif(p->>'units_available', '')::int,
+          nullif(p->>'advance_months', '')::int,
+          'prepared', auth.uid(), now(), p_invite)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke execute on function public._make_prepared(uuid, jsonb, uuid) from public, anon, authenticated;
+
+-- ссылка на приглашение (используется в 045 — «забрать профиль»); здесь только колонка
+create table if not exists public.agent_invites (
+  id           uuid primary key default gen_random_uuid(),
+  full_name    text not null,
+  agency_name  text,
+  phone        text not null,
+  token_hash   text unique,
+  created_by   uuid references public.profiles(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null default now() + interval '7 days',
+  claimed_by   uuid references public.profiles(id) on delete set null,
+  claimed_at   timestamptz,
+  cancelled_at timestamptz
+);
+alter table public.agent_invites enable row level security;   -- без политик: только через функции
+alter table public.properties add column if not exists invite_id uuid references public.agent_invites(id) on delete cascade;
+
+-- кому команда может готовить объявления: агент, не заблокирован, не аккаунт команды
+create or replace function public._draft_target(p_agent uuid)
+returns profiles language plpgsql stable security definer set search_path = public, extensions as $$
+declare v profiles%rowtype;
+begin
+  select * into v from profiles where id = p_agent;
+  if not found then raise exception 'USER_NOT_FOUND'; end if;
+  if v.role = 'admin' then raise exception 'TEAM_ACCOUNT'; end if;
+  if v.role <> 'agent' then raise exception 'NOT_AN_AGENT'; end if;
+  if v.banned_at is not null then raise exception 'ACCOUNT_BLOCKED'; end if;
+  return v;
+end $$;
+
+-- ---------- 4. команда: одно объявление (форма) ----------
+create or replace function public.admin_create_draft(p_agent uuid, p jsonb)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare v profiles%rowtype; v_id uuid;
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  v := public._draft_target(p_agent);
+  v_id := public._make_prepared(p_agent, p);
+  perform public._audit('team_draft_created', 'property', v_id::text,
+                        'for agent ' || coalesce(v.full_name, '') || ' (' || p_agent || ')');
+  return v_id;
+end $$;
+grant execute on function public.admin_create_draft(uuid, jsonb) to authenticated;
+
+-- фото к подготовленному объявлению: файлы команда загружает в свою папку, сюда — ссылки
+-- p_rows: [{"url":"…","thumb_url":"…"}, …] — по порядку (первое = обложка)
+create or replace function public.admin_set_draft_images(p_property uuid, p_rows jsonb)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare v_n int;
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  if not exists (select 1 from properties where id = p_property and status = 'prepared') then
+    raise exception 'NOT_PREPARED';   -- опубликованные объявления команда не меняет
+  end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 30 then raise exception 'BAD_PHOTOS'; end if;
+  delete from property_images where property_id = p_property;
+  insert into property_images (property_id, url, thumb_url, sort_order)
+  select p_property, r->>'url', nullif(r->>'thumb_url', ''), (o - 1)::int
+    from jsonb_array_elements(p_rows) with ordinality as t(r, o)
+   where coalesce(r->>'url', '') like 'https://%';
+  get diagnostics v_n = row_count;
+  perform public._audit('team_draft_photos', 'property', p_property::text, v_n || ' photos');
+end $$;
+grant execute on function public.admin_set_draft_images(uuid, jsonb) to authenticated;
+
+-- ---------- 5. команда: импорт таблицы (CSV) ----------
+-- p_rows: массив объектов (как p выше), до 200 строк. Каждая строка — отдельно: ошибка в одной не мешает другим.
+-- Ответ: [{"row":1,"ok":true,"id":"…"}, {"row":2,"ok":false,"error":"PRICE_REQUIRED"}, …]
+create or replace function public.admin_import_drafts(p_agent uuid, p_rows jsonb, p_invite uuid default null)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v profiles%rowtype;
+  r jsonb; i int := 0; v_id uuid; v_ok int := 0;
+  res jsonb := '[]'::jsonb;
+  v_err text;
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  if p_agent is not null then
+    v := public._draft_target(p_agent);
+  elsif p_invite is null or not exists (select 1 from agent_invites where id = p_invite
+                                         and claimed_at is null and cancelled_at is null) then
+    raise exception 'INVITE_NOT_FOUND';
+  end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'BAD_TABLE'; end if;
+  if jsonb_array_length(p_rows) > 200 then raise exception 'TOO_MANY_ROWS'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    i := i + 1;
+    begin
+      v_id := public._make_prepared(p_agent, r, p_invite);
+      v_ok := v_ok + 1;
+      res := res || jsonb_build_array(jsonb_build_object('row', i, 'ok', true, 'id', v_id));
+    exception when others then
+      get stacked diagnostics v_err = message_text;
+      res := res || jsonb_build_array(jsonb_build_object('row', i, 'ok', false, 'error', left(v_err, 120)));
+    end;
+  end loop;
+  perform public._audit('team_drafts_imported', case when p_agent is not null then 'user' else 'invite' end,
+                        coalesce(p_agent, p_invite)::text,
+                        v_ok || ' of ' || i || ' rows' || coalesce(' for agent ' || v.full_name, ''));
+  return res;
+end $$;
+grant execute on function public.admin_import_drafts(uuid, jsonb, uuid) to authenticated;
+
+-- команда может убрать СВОЙ неопубликованный черновик (например, ошиблась агентом)
+create or replace function public.admin_delete_draft(p_property uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  delete from properties where id = p_property and status = 'prepared';
+  if not found then raise exception 'NOT_PREPARED'; end if;
+  perform public._audit('team_draft_deleted', 'property', p_property::text, null);
+end $$;
+grant execute on function public.admin_delete_draft(uuid) to authenticated;
+
+-- сколько подготовленных ждут у агента (для карточки в админке)
+create or replace function public.admin_prepared_count(p_agent uuid)
+returns int language sql stable security definer set search_path = public, extensions as $$
+  select case when public.is_admin()
+              then (select count(*)::int from properties where owner_id = p_agent and status = 'prepared') end;
+$$;
+grant execute on function public.admin_prepared_count(uuid) to authenticated;
+
+-- ---------- 6. агент публикует сам ----------
+create or replace function public.publish_prepared(p_property uuid)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare v_status text;
+begin
+  if auth.uid() is null then raise exception 'AUTH_REQUIRED'; end if;
+  if not exists (select 1 from properties where id = p_property and owner_id = auth.uid() and status = 'prepared') then
+    raise exception 'NOT_PREPARED';
+  end if;
+  if public._needs_onboarding(auth.uid()) then raise exception 'FINISH_SIGNUP'; end if;
+  -- как при обычной публикации: проверенным — сразу в поиск, остальным — на проверку
+  v_status := case when public._trusted(auth.uid()) then 'active' else 'pending' end;
+  -- триггеры проверят лимит (LISTING_LIMIT_REACHED), телефон (PHONE_REQUIRED) и лицензию (LICENCE_REQUIRED)
+  update properties
+     set status = v_status,
+         approved_at = case when v_status = 'active' then now() end,
+         moderation_note = null,
+         created_at = now(),          -- в поиске это новое объявление
+         confirmed_at = now()
+   where id = p_property;
+  perform public._audit_sys('team_draft_published', 'property', p_property::text, v_status);
+  return v_status;
+end $$;
+grant execute on function public.publish_prepared(uuid) to authenticated;
+
+-- ---------- 7. письмо агенту: «Your listings are ready — review and publish» ----------
+do $mig$
+declare
+  v_src text;
+begin
+  select pg_get_functiondef('public.email_due(int)'::regprocedure) into v_src;
+  if v_src is null or position('team_drafts' in v_src) > 0 then return; end if;
+  -- добавляем ещё один источник писем, всё остальное в функции не меняется
+  v_src := replace(v_src, '  allx as (',
+'  team_drafts as (
+    select x.owner_id as user_id, ''team_drafts''::text as kind, x.owner_id as ref_id, 2 as prio,
+           jsonb_build_object(''count'', x.n, ''title'', x.title) as data
+      from (select p.owner_id, count(*)::int as n, max(p.prepared_at) as last_at,
+                   (array_agg(p.title order by p.prepared_at desc))[1] as title
+              from properties p
+             where p.status = ''prepared'' and p.owner_id is not null
+               and p.prepared_at > now() - interval ''14 days''
+             group by p.owner_id) x
+     where x.last_at < now() - interval ''15 minutes''   -- команда успевает добавить всё пачкой
+       and not exists (select 1 from email_log l
+                        where l.user_id = x.owner_id and l.kind = ''team_drafts'' and l.sent_at > x.last_at)
+  ),
+  allx as (');
+  v_src := replace(v_src, 'union all select * from plan_end', 'union all select * from plan_end union all select * from team_drafts');
+  if position('select * from team_drafts' in v_src) = 0 then
+    raise notice 'email_due: could not add team_drafts (layout changed) — skipped';
+    return;
+  end if;
+  execute v_src;
+end $mig$;
+
+-- =====================================================================
+--  Zumi — 045: «Забрать профиль» — подключение агента под ключ
+--  Запускать после 044.
+--
+--  1. Команда (Admin → New accounts → «Prepare a profile for an agent») вводит имя, агентство, телефон
+--     агента и готовит объявления-черновики (форма или таблица CSV). Профиль ещё ничей:
+--     черновики без владельца, публично не видны.
+--  2. Система выдаёт одноразовую ссылку zumihome.com/?claim=… на 7 дней. В базе хранится только
+--     хеш ссылки (sha256), саму ссылку видит только тот, кто её создал, один раз.
+--  3. Агент открывает ссылку, входит или регистрируется и подтверждает телефон кодом.
+--     Номер должен совпасть с номером из приглашения — иначе забрать нельзя.
+--  4. Профиль (имя, агентство) и черновики переходят агенту; публикует он сам (044).
+--  5. Неиспользованные приглашения и их черновики удаляются через 30 дней.
+--  Команда никогда не входит в аккаунт агента и не знает его пароль.
+--  Правила доступа (RLS) не меняются, ничего существующего не удаляется.
+-- =====================================================================
+
+-- номер → только цифры с кодом страны (0971234567 → 260971234567)
+create or replace function public._norm_phone(p text)
+returns text language sql immutable as $$
+  select case
+           when d like '00%' then substr(d, 3)
+           when d like '0%' and length(d) = 10 then '260' || substr(d, 2)
+           else d end
+    from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') as d) x;
+$$;
+
+create or replace function public._invite_hash(p_token text)
+returns text language sql immutable as $$
+  select encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex');
+$$;
+
+create or replace function public._new_invite_token()
+returns text language sql volatile as $$
+  select replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+$$;
+
+create index if not exists agent_invites_phone_idx on public.agent_invites (public._norm_phone(phone))
+  where claimed_at is null and cancelled_at is null;
+
+-- ---------- команда: создать приглашение ----------
+create or replace function public.admin_create_invite(p_name text, p_agency text, p_phone text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_tok text := public._new_invite_token(); v_id uuid; v_phone text := public._norm_phone(p_phone);
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'NAME_REQUIRED'; end if;
+  if length(v_phone) < 9 or length(v_phone) > 15 then raise exception 'BAD_PHONE'; end if;
+  -- у агента уже есть аккаунт с этим номером — тогда готовим объявления прямо в его аккаунте (044)
+  if exists (select 1 from profiles where phone_verified_at is not null and public._norm_phone(phone) = v_phone) then
+    raise exception 'PHONE_HAS_ACCOUNT';
+  end if;
+  if exists (select 1 from agent_invites where public._norm_phone(phone) = v_phone
+              and claimed_at is null and cancelled_at is null and created_at > now() - interval '30 days') then
+    raise exception 'INVITE_EXISTS';
+  end if;
+  insert into agent_invites (full_name, agency_name, phone, token_hash, created_by)
+  values (left(trim(p_name), 80), nullif(left(trim(coalesce(p_agency, '')), 80), ''), '+' || v_phone,
+          public._invite_hash(v_tok), auth.uid())
+  returning id into v_id;
+  perform public._audit('invite_created', 'invite', v_id::text, trim(p_name) || ' +' || v_phone);
+  return jsonb_build_object('id', v_id, 'token', v_tok, 'expires_at', now() + interval '7 days');
+end $$;
+grant execute on function public.admin_create_invite(text, text, text) to authenticated;
+
+-- новая ссылка (старая перестаёт работать), ещё 7 дней
+create or replace function public.admin_invite_new_link(p_invite uuid)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_tok text := public._new_invite_token();
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  update agent_invites set token_hash = public._invite_hash(v_tok), expires_at = now() + interval '7 days'
+   where id = p_invite and claimed_at is null and cancelled_at is null;
+  if not found then raise exception 'INVITE_NOT_FOUND'; end if;
+  perform public._audit('invite_new_link', 'invite', p_invite::text, null);
+  return jsonb_build_object('id', p_invite, 'token', v_tok, 'expires_at', now() + interval '7 days');
+end $$;
+grant execute on function public.admin_invite_new_link(uuid) to authenticated;
+
+-- отменить: ссылка перестаёт работать, черновики удалятся вместе с приглашением через 30 дней
+create or replace function public.admin_cancel_invite(p_invite uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  update agent_invites set cancelled_at = now(), token_hash = null
+   where id = p_invite and claimed_at is null and cancelled_at is null;
+  if not found then raise exception 'INVITE_NOT_FOUND'; end if;
+  perform public._audit('invite_cancelled', 'invite', p_invite::text, null);
+end $$;
+grant execute on function public.admin_cancel_invite(uuid) to authenticated;
+
+-- черновик в ещё ничей профиль (форма)
+create or replace function public.admin_create_invite_draft(p_invite uuid, p jsonb)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare v_id uuid;
+begin
+  if not public.is_admin() then raise exception 'NOT_ADMIN'; end if;
+  if not exists (select 1 from agent_invites where id = p_invite and claimed_at is null and cancelled_at is null) then
+    raise exception 'INVITE_NOT_FOUND';
+  end if;
+  v_id := public._make_prepared(null, p, p_invite);
+  perform public._audit('team_draft_created', 'property', v_id::text, 'for invite ' || p_invite);
+  return v_id;
+end $$;
+grant execute on function public.admin_create_invite_draft(uuid, jsonb) to authenticated;
+
+-- список приглашений для админки
+create or replace function public.admin_invites()
+returns jsonb language sql stable security definer set search_path = public, extensions as $$
+  select case when not public.is_admin() then '[]'::jsonb else coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', i.id, 'full_name', i.full_name, 'agency_name', i.agency_name, 'phone', i.phone,
+             'created_at', i.created_at, 'expires_at', i.expires_at, 'claimed_at', i.claimed_at,
+             'created_by', (select full_name from profiles where id = i.created_by),
+             'status', case when i.claimed_at is not null then 'claimed'
+                            when i.cancelled_at is not null then 'cancelled'
+                            when i.expires_at < now() then 'expired' else 'open' end,
+             'drafts', (select count(*) from properties p where p.invite_id = i.id and p.status = 'prepared'))
+           order by i.created_at desc)
+      from agent_invites i
+     where i.created_at > now() - interval '45 days'), '[]'::jsonb) end;
+$$;
+grant execute on function public.admin_invites() to authenticated;
+
+-- ---------- агент: что по ссылке (показываем до входа, без лишних данных) ----------
+create or replace function public.claim_invite_info(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public, extensions as $$
+declare i agent_invites%rowtype;
+begin
+  select * into i from agent_invites where token_hash = public._invite_hash(p_token);
+  if not found or i.cancelled_at is not null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  if i.claimed_at is not null then return jsonb_build_object('ok', false, 'reason', 'claimed'); end if;
+  if i.expires_at < now() then return jsonb_build_object('ok', false, 'reason', 'expired'); end if;
+  return jsonb_build_object('ok', true, 'full_name', i.full_name, 'agency_name', i.agency_name,
+    -- номер показываем частично: +260 97 ••• ••67
+    'phone_hint', left(i.phone, 6) || ' ••• ••' || right(i.phone, 2),
+    'drafts', (select count(*) from properties p where p.invite_id = i.id and p.status = 'prepared'),
+    'expires_at', i.expires_at);
+end $$;
+grant execute on function public.claim_invite_info(text) to anon, authenticated;
+
+-- ---------- агент: забрать профиль ----------
+create or replace function public.claim_invite(p_token text)
+returns int language plpgsql security definer set search_path = public, extensions as $$
+declare i agent_invites%rowtype; me profiles%rowtype; v_n int;
+begin
+  if auth.uid() is null then raise exception 'AUTH_REQUIRED'; end if;
+  select * into i from agent_invites where token_hash = public._invite_hash(p_token) for update;
+  if not found or i.cancelled_at is not null or i.claimed_at is not null then raise exception 'INVITE_NOT_FOUND'; end if;
+  if i.expires_at < now() then raise exception 'INVITE_EXPIRED'; end if;
+  select * into me from profiles where id = auth.uid();
+  if me.role = 'admin' then raise exception 'TEAM_ACCOUNT'; end if;
+  if me.banned_at is not null then raise exception 'ACCOUNT_BLOCKED'; end if;
+  -- телефон подтверждён кодом и совпадает с приглашением
+  if me.phone_verified_at is null then raise exception 'PHONE_REQUIRED'; end if;
+  if public._norm_phone(me.phone) <> public._norm_phone(i.phone) then raise exception 'PHONE_MISMATCH'; end if;
+
+  update profiles
+     set role = case when role = 'owner' then 'agent' else role end,
+         full_name = coalesce(nullif(trim(full_name), ''), i.full_name),
+         agency_name = coalesce(nullif(trim(agency_name), ''), i.agency_name),
+         is_seeker = false
+   where id = me.id;
+  update properties
+     set owner_id = me.id, listed_by = 'agent', invite_id = null,
+         contact_phone = coalesce(nullif(contact_phone, ''), me.phone)
+   where invite_id = i.id and status = 'prepared' and owner_id is null;
+  get diagnostics v_n = row_count;
+  update agent_invites set claimed_by = me.id, claimed_at = now(), token_hash = null where id = i.id;
+  perform public._audit_sys('invite_claimed', 'invite', i.id::text, v_n || ' drafts → ' || me.id);
+  return v_n;
+end $$;
+grant execute on function public.claim_invite(text) to authenticated;
+
+-- ---------- уборка: через 30 дней неиспользованные приглашения и их черновики удаляются ----------
+create or replace function public.cleanup_agent_invites()
+returns int language plpgsql security definer set search_path = public, extensions as $$
+declare v_n int;
+begin
+  delete from properties p using agent_invites i
+   where p.invite_id = i.id and p.owner_id is null and p.status = 'prepared'
+     and i.claimed_at is null and i.created_at < now() - interval '30 days';
+  delete from agent_invites where claimed_at is null and created_at < now() - interval '30 days';
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+revoke execute on function public.cleanup_agent_invites() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'zumi-invite-cleanup';
+    perform cron.schedule('zumi-invite-cleanup', '50 2 * * *', $c$select public.cleanup_agent_invites()$c$);
+  end if;
+end $$;
