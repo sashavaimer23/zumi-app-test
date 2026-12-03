@@ -287,15 +287,27 @@ class _InvitesToolState extends State<_InvitesTool> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Prepare a profile for an agent'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('Only with the agent\'s agreement. They take the profile by confirming this phone number.',
               style: TextStyle(fontSize: 13, color: Zc.grey)),
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Agent\'s full name')),
-          TextField(controller: agency, decoration: const InputDecoration(labelText: 'Agency (optional)')),
+          const SizedBox(height: 16),
+          TextField(
+              controller: name,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Agent\'s full name')),
+          const SizedBox(height: 12),
+          TextField(
+              controller: agency,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Agency (optional)')),
+          const SizedBox(height: 12),
           TextField(
               controller: phone,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Agent\'s phone (with country code)')),
+              decoration: const InputDecoration(labelText: 'Phone', hintText: '+260 97 123 4567')),
+          const SizedBox(height: 4),
+          const Text('With country code, e.g. +260 for Zambia', style: TextStyle(fontSize: 12, color: Zc.grey)),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

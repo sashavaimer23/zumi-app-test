@@ -301,7 +301,7 @@ class _HelpAdminState extends State<_HelpAdmin> {
   Widget _articleList() => _Loader<List<HelpArticle>>(
         future: _articles,
         builder: (list) {
-          if (list.isEmpty) return _emptyDone('No articles yet.');
+          if (list.isEmpty) return _emptyNone('No articles yet.');
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final cat in helpCategories.keys)
               if (list.any((a) => a.category == cat)) ...[
@@ -804,7 +804,7 @@ class _AdStatsState extends State<_AdStats> {
       child: _Loader<List<AdReportItem>>(
         future: _future,
         builder: (items) {
-          if (items.isEmpty) return _emptyDone('No banners or promotions in this period.');
+          if (items.isEmpty) return _emptyNone('No banners or promotions in this period.');
           final views = items.fold<int>(0, (a, i) => a + i.views);
           final clicks = items.fold<int>(0, (a, i) => a + i.clicks);
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

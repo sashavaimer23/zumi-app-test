@@ -291,7 +291,7 @@ class _PhoneViewsState extends State<_PhoneViews> {
       child: _Loader<List<PhoneWatcher>>(
         future: _future,
         builder: (list) {
-          if (list.isEmpty) return _emptyDone('Nobody has looked at numbers yet.');
+          if (list.isEmpty) return _emptyNone('Nobody has looked at numbers yet.');
           return Column(children: [
             for (final w in list)
               _Card(
@@ -410,7 +410,7 @@ class _AdsState extends State<_Ads> {
 
   Widget _adList(List<Ad> ads, List<CampaignStats> stats) {
     if (ads.isEmpty) {
-      return _emptyDone('No ad campaigns yet. Until you add one, people see a sample banner.');
+      return _emptyNone('No ad campaigns yet. Until you add one, people see a sample banner.');
     }
     return Column(children: [
       for (var i = 0; i < ads.length; i++)

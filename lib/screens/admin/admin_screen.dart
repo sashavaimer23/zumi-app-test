@@ -376,6 +376,12 @@ Widget _emptyDone(String text) => Padding(
       child: EmptyState(icon: ZI.checkCircle, title: 'All done', subtitle: text),
     );
 
+/// пусто, но это не «очередь разобрана», а просто ещё нет данных (статистика, списки)
+Widget _emptyNone(String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40),
+      child: EmptyState(icon: ZI.info, title: 'Nothing here yet', subtitle: text),
+    );
+
 /// FutureBuilder + повтор загрузки после действий
 class _Loader<T> extends StatelessWidget {
   const _Loader({required this.future, required this.builder});
@@ -1060,7 +1066,7 @@ class _Log extends StatelessWidget {
       child: _Loader<List<AuditEntry>>(
         future: context.read<AppState>().repo.adminAudit(),
         builder: (list) {
-          if (list.isEmpty) return _emptyDone('No actions yet.');
+          if (list.isEmpty) return _emptyNone('No actions yet.');
           return Column(children: [
             for (final a in list)
               ListTile(
@@ -1182,7 +1188,7 @@ class _AgenciesAdminState extends State<_AgenciesAdmin> {
       _Loader<List<AgencyAdminItem>>(
         future: _future,
         builder: (list) {
-          if (list.isEmpty) return _emptyDone('No agencies yet.');
+          if (list.isEmpty) return _emptyNone('No agencies yet.');
           return Column(children: [
             for (final a in list)
               _Card(
