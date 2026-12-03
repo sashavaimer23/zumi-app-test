@@ -11,7 +11,8 @@ import 'shell.dart';
 import 'verify/phone_verify_screen.dart';
 
 /// «Забрать профиль» (045): агент открыл ссылку zumihome.com/?claim=…
-/// 1) войти или зарегистрироваться, 2) подтвердить свой телефон кодом, 3) «Take my profile».
+/// 0) страница-приветствие «Ваш профиль готов» → 1) регистрация (или вход),
+/// 2) подтвердить свой телефон (WhatsApp или SMS-код), 3) «Take my profile».
 /// Номер должен совпасть с номером из приглашения — это проверяет сервер.
 class ClaimProfileScreen extends StatefulWidget {
   const ClaimProfileScreen({super.key, required this.token});
@@ -29,6 +30,8 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
   });
   bool _busy = false;
   String? _error;
+  /// null — приветствие; 'signup' / 'signin' — форма
+  String? _auth;
 
   Future<void> _verifyPhone(String hint) async {
     final app = context.read<AppState>();
@@ -105,16 +108,43 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
             final agency = i['agency_name'] as String?;
             final drafts = (i['drafts'] as num?)?.toInt() ?? 0;
             final hint = (i['phone_hint'] as String?) ?? '';
-            // шаг 1: войти или зарегистрироваться (как агент)
-            if (!app.signedIn) {
-              return AuthScreen(
-                embedded: true,
-                startSignUp: true,
-                initialRole: 'agent',
-                reason: 'Hi $name! Your Zumi profile${agency == null ? '' : ' ($agency)'} and '
-                    '${drafts == 1 ? '1 listing are' : '$drafts listings are'} ready. '
-                    'Sign up or sign in, then confirm your phone $hint to take them.',
+            // шаг 0: приветствие — сначала «забрать профиль», потом регистрация
+            if (!app.signedIn && _auth == null) {
+              return _Welcome(
+                name: name,
+                agency: agency,
+                drafts: drafts,
+                hint: hint,
+                onTake: () => setState(() => _auth = 'signup'),
+                onSignIn: () => setState(() => _auth = 'signin'),
               );
+            }
+            // шаг 1: регистрация (или вход, если аккаунт уже есть)
+            if (!app.signedIn) {
+              return Column(children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _auth = null),
+                    icon: const Icon(ZI.back, size: 18, color: Zc.green),
+                    label: const Text('Back', style: TextStyle(color: Zc.green)),
+                  ),
+                ),
+                Expanded(
+                  child: _auth == 'signin'
+                      ? const AuthScreen(embedded: true)
+                      : AuthScreen(
+                          key: const ValueKey('claim-signup'),
+                          embedded: true,
+                          startSignUp: true,
+                          initialRole: 'agent',
+                          initialName: name,
+                          initialAgency: agency,
+                          reason: 'Step 1 of 3 — create your account. Then you confirm your phone $hint '
+                              'and take your profile${drafts > 0 ? ' with ${drafts == 1 ? '1 listing' : '$drafts listings'}' : ''}.',
+                        ),
+                ),
+              ]);
             }
             final phoneOk = app.user?.phoneVerified ?? false;
             return ListView(padding: const EdgeInsets.fromLTRB(26, 10, 26, 40), children: [
@@ -133,7 +163,7 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
               _Step(
                 n: 2,
                 done: phoneOk,
-                text: phoneOk ? 'Phone confirmed: ${app.user?.phone ?? ''}' : 'Confirm your phone $hint with a code',
+                text: phoneOk ? 'Phone confirmed: ${app.user?.phone ?? ''}' : 'Confirm your phone $hint — WhatsApp or SMS code',
                 action: phoneOk ? null : ('Confirm phone', () => _verifyPhone(hint)),
               ),
               _Step(n: 3, done: false, text: 'Take the profile and your listings'),
@@ -186,4 +216,123 @@ class _Step extends StatelessWidget {
           if (action != null) TextButton(onPressed: action!.$2, child: Text(action!.$1)),
         ]),
       );
+}
+
+/// Приветствие по ссылке-приглашению: что подготовлено и как забрать
+class _Welcome extends StatelessWidget {
+  const _Welcome({
+    required this.name,
+    required this.agency,
+    required this.drafts,
+    required this.hint,
+    required this.onTake,
+    required this.onSignIn,
+  });
+  final String name;
+  final String? agency;
+  final int drafts;
+  final String hint;
+  final VoidCallback onTake;
+  final VoidCallback onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = name.trim().split(RegExp(r'\s+')).first;
+    Widget step(String n, String title, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Zc.greenTint, shape: BoxShape.circle),
+              child: Text(n, style: const TextStyle(color: Zc.green, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Zc.text)),
+                Text(text, style: const TextStyle(fontSize: 13.5, color: Zc.grey, height: 1.35)),
+              ]),
+            ),
+          ]),
+        );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 40), children: [
+          Text('Hi $first!', style: const TextStyle(fontSize: 17, color: Zc.orange, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text('Your Zumi profile is ready', style: zHeadline(context, size: 34)),
+          const SizedBox(height: 18),
+          // карточка профиля
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Zc.chip),
+            ),
+            child: Row(children: [
+              ZAvatar(name: name, size: 56),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  if ((agency ?? '').isNotEmpty) Text(agency!, style: const TextStyle(color: Zc.text)),
+                  const SizedBox(height: 2),
+                  Text('Agent · $hint', style: const TextStyle(fontSize: 13, color: Zc.grey)),
+                ]),
+              ),
+            ]),
+          ),
+          if (drafts > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: Zc.orangeSoft, borderRadius: BorderRadius.circular(18)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(ZI.houseCheck, color: Zc.orange, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(drafts == 1 ? '1 listing is waiting for you' : '$drafts listings are waiting for you',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'The Zumi team added them from the details you sent. Nobody sees them until you check '
+                      'and publish them yourself.',
+                      style: TextStyle(fontSize: 13.5, height: 1.4),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 22),
+          const Text('How to take it — about 2 minutes',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
+          const SizedBox(height: 12),
+          step('1', 'Create your account', 'Email and a password. Your name is already filled in.'),
+          step('2', 'Confirm your phone $hint', 'With WhatsApp or a code by SMS — choose what is easier.'),
+          step('3', 'Take your profile', drafts > 0 ? 'Then check your listings and tap Publish.' : 'And start posting.'),
+          const SizedBox(height: 10),
+          PrimaryButton(label: 'Take my profile', width: double.infinity, onPressed: onTake),
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton(
+              onPressed: onSignIn,
+              child: const Text('I already have a Zumi account — sign in', style: TextStyle(color: Zc.green)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'The Zumi team never signs in to your account and does not know your password.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, color: Zc.grey),
+          ),
+        ]),
+      ),
+    );
+  }
 }

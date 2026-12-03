@@ -12,6 +12,7 @@ import '../widgets/launch_banner.dart';
 import 'lazy_screens.dart';
 import '../widgets/common.dart';
 import '../widgets/onboarding.dart';
+import '../widgets/profile_guide.dart';
 import '../widgets/results.dart';
 import '../widgets/share.dart';
 import '../widgets/trust.dart';
@@ -36,6 +37,27 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _showHidden = false; // «Мои объявления»: показать скрытые
+  final _preparedKey = GlobalKey(); // блок «подготовлено командой» — к нему прокручивает плашка
+  bool _guideQueued = false;
+
+  void _scrollToPrepared() {
+    final ctx = _preparedKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 500), curve: Curves.easeOut, alignment: 0.02);
+    }
+  }
+
+  /// первый раз после «забрать профиль» — сразу короткий инструктаж (один раз)
+  void _maybeAutoGuide(AppState app, int prepared) {
+    if (_guideQueued || prepared == 0 || app.hintSeen('guide_prepared')) return;
+    _guideQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await app.markHint('guide_prepared');
+      if (!mounted) return;
+      await showProfileGuide(context, prepared: prepared, onShowListings: _scrollToPrepared);
+    });
+  }
   String _key = '';
   Future<List<dynamic>>? _future;
 
@@ -165,7 +187,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   final list = showHidden ? hiddenList : shownList;
                   // «ищу жильё»: без лимитов и объявлений — только понятный путь «разместить своё»
                   if (user.isSeeker && listings.isEmpty) return const _SeekerCard();
+                  _maybeAutoGuide(app, preparedList.length);
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    // команда Zumi подготовила объявления: заметная плашка сверху — «пролистайте вниз»
+                    if (preparedList.isNotEmpty)
+                      _PreparedWelcome(
+                        name: user.fullName,
+                        count: preparedList.length,
+                        onShow: _scrollToPrepared,
+                        onGuide: () => showProfileGuide(context,
+                            prepared: preparedList.length, onShowListings: _scrollToPrepared),
+                      ),
                     // агент: своя страница-витрина с каталогом и отзывами
                     if (user.isAgent) ...[
                       // первый вход агента: где что лежит
@@ -221,7 +253,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                     if (preparedList.isNotEmpty) ...[
                       const SizedBox(height: 20),
-                      _PreparedBlock(list: preparedList),
+                      KeyedSubtree(key: _preparedKey, child: _PreparedBlock(list: preparedList)),
                     ],
                     const SizedBox(height: 28),
                     Row(children: [
@@ -933,6 +965,60 @@ Future<bool> publishPreparedListing(BuildContext context, Property p, {bool quie
 }
 
 /// «Your listings are ready — review and publish»
+/// Плашка сверху профиля, пока есть подготовленные командой объявления
+class _PreparedWelcome extends StatelessWidget {
+  const _PreparedWelcome({required this.name, required this.count, required this.onShow, required this.onGuide});
+  final String? name;
+  final int count;
+  final VoidCallback onShow;
+  final VoidCallback onGuide;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = (name ?? '').trim().split(RegExp(r'\s+')).first;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      decoration: BoxDecoration(
+        color: Zc.green,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(first.isEmpty ? 'Welcome to Zumi!' : 'Welcome to Zumi, $first!',
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white)),
+        const SizedBox(height: 6),
+        Text(
+          'The Zumi team prepared ${count == 1 ? '1 listing' : '$count listings'} for you. '
+          'Scroll down to "Your listings are ready", check ${count == 1 ? 'it' : 'them'} and tap Publish. '
+          'Nobody sees ${count == 1 ? 'it' : 'them'} until you do.',
+          style: const TextStyle(fontSize: 14, height: 1.4, color: Color(0xE6FFFFFF)),
+        ),
+        const SizedBox(height: 14),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Zc.orange,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: onShow,
+            icon: const Icon(Icons.arrow_downward_rounded, size: 18, color: Colors.white),
+            label: Text(count == 1 ? 'Show my listing' : 'Show my $count listings'),
+          ),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0x99FFFFFF)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: onGuide,
+            icon: const Icon(ZI.info, size: 18, color: Colors.white),
+            label: const Text('How Zumi works', style: TextStyle(color: Colors.white)),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _PreparedBlock extends StatefulWidget {
   const _PreparedBlock({required this.list});
   final List<Property> list;

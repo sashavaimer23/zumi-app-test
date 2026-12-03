@@ -270,6 +270,35 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             ),
             const SizedBox(height: 24),
             waButton,
+            if (code == null) ...[
+              const SizedBox(height: 14),
+              const Row(children: [
+                Expanded(child: Divider(color: Zc.lightGrey)),
+                Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or', style: TextStyle(color: Zc.grey))),
+                Expanded(child: Divider(color: Zc.lightGrey)),
+              ]),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Zc.green, width: 1.4),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() {
+                            _waPoll?.cancel();
+                            _useCode = true;
+                            _channel = 'sms';
+                          }),
+                  icon: const Icon(ZI.phone, size: 20, color: Zc.green),
+                  label: const Text('Get a code by SMS',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
+                ),
+              ),
+            ],
             if (code != null) ...[
               const SizedBox(height: 18),
               const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -299,19 +328,6 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             const Text(
               'No WhatsApp on your phone? Write to us in Profile → Help & support and we will help you confirm it.',
               style: TextStyle(fontSize: 12, color: Zc.grey, height: 1.35),
-            ),
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => setState(() {
-                  _waPoll?.cancel();
-                  _useCode = true;
-                  _channel = 'sms';
-                }),
-                child: const Text('Get a code instead', style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w600)),
-              ),
             ),
           ],
         ),
@@ -364,9 +380,12 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             ],
             const SizedBox(height: 24),
             if (!_codeSent) ...[
-              const Text('Where should we send the code?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+              if (_useCode)
+                const Text('Your phone number', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
+              else
+                const Text('Where should we send the code?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
               const SizedBox(height: 10),
-              Wrap(spacing: 10, runSpacing: 10, children: [
+              if (!_useCode) Wrap(spacing: 10, runSpacing: 10, children: [
                 for (final (k, l) in const [('whatsapp', 'WhatsApp'), ('sms', 'SMS'), ('email', 'Email')])
                   ZChip(label: l, selected: _channel == k, onTap: () => setState(() => _channel = k)),
               ]),

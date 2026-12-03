@@ -17,7 +17,7 @@ import '../widgets/zicons.dart';
 /// Вход / регистрация. При регистрации выбирается роль: собственник или агент.
 /// Возвращает true через Navigator.pop, если пользователь вошёл.
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, this.embedded = false, this.reason, this.startSignUp = false, this.initialRole, this.footer});
+  const AuthScreen({super.key, this.embedded = false, this.reason, this.startSignUp = false, this.initialRole, this.footer, this.initialName, this.initialAgency});
 
   /// true — экран встроен во вкладку (без кнопки «назад» и без pop)
   final bool embedded;
@@ -29,6 +29,10 @@ class AuthScreen extends StatefulWidget {
   /// ссылка со страницы «Zumi для агентов» (?signup=agent): сразу регистрация с нужной ролью
   final bool startSignUp;
   final String? initialRole;
+
+  /// «Забрать профиль»: имя и агентство из приглашения — человеку не нужно вводить заново
+  final String? initialName;
+  final String? initialAgency;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -64,6 +68,8 @@ class _AuthScreenState extends State<AuthScreen> {
     // пришли с кнопки «Написать», «Номер», «♥» и т.п. — сразу короткая регистрация
     _signUp = widget.startSignUp || widget.reason != null;
     if (const ['seeker', 'owner', 'agent', 'agency'].contains(widget.initialRole)) _role = widget.initialRole!;
+    if ((widget.initialName ?? '').trim().isNotEmpty) _name.text = widget.initialName!.trim();
+    if ((widget.initialAgency ?? '').trim().isNotEmpty) _agencyName.text = widget.initialAgency!.trim();
   }
 
   @override
