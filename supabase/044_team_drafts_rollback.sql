@@ -2,7 +2,7 @@
 -- Неподтверждённые приглашения и черновики без владельца удаляются.
 delete from public.properties where status = 'prepared' and owner_id is null;
 update public.properties set status = 'draft' where status = 'prepared';
-drop function if exists public.claim_invite(text), public.claim_invite_info(text), public.admin_invites(),
+drop function if exists public.claim_profile(text), public.claim_profile_info(text), public.admin_invites(),
   public.admin_create_invite_draft(uuid, jsonb), public.admin_cancel_invite(uuid), public.admin_invite_new_link(uuid),
   public.admin_create_invite(text, text, text), public.cleanup_agent_invites(), public._new_invite_token(),
   public._invite_hash(text);

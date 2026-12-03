@@ -118,7 +118,7 @@ $$;
 grant execute on function public.admin_invites() to authenticated;
 
 -- ---------- агент: что по ссылке (показываем до входа, без лишних данных) ----------
-create or replace function public.claim_invite_info(p_token text)
+create or replace function public.claim_profile_info(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public, extensions as $$
 declare i agent_invites%rowtype;
 begin
@@ -132,10 +132,10 @@ begin
     'drafts', (select count(*) from properties p where p.invite_id = i.id and p.status = 'prepared'),
     'expires_at', i.expires_at);
 end $$;
-grant execute on function public.claim_invite_info(text) to anon, authenticated;
+grant execute on function public.claim_profile_info(text) to anon, authenticated;
 
 -- ---------- агент: забрать профиль ----------
-create or replace function public.claim_invite(p_token text)
+create or replace function public.claim_profile(p_token text)
 returns int language plpgsql security definer set search_path = public, extensions as $$
 declare i agent_invites%rowtype; me profiles%rowtype; v_n int;
 begin
@@ -165,7 +165,7 @@ begin
   perform public._audit_sys('invite_claimed', 'invite', i.id::text, v_n || ' drafts → ' || me.id);
   return v_n;
 end $$;
-grant execute on function public.claim_invite(text) to authenticated;
+grant execute on function public.claim_profile(text) to authenticated;
 
 -- ---------- уборка: через 30 дней неиспользованные приглашения и их черновики удаляются ----------
 create or replace function public.cleanup_agent_invites()
@@ -192,4 +192,4 @@ end $$;
 -- -- проверка
 select public._norm_phone('0971234567') = '260971234567' as phone_ok,
        length(public._new_invite_token()) = 64 as token_ok,
-       (select count(*) from pg_proc where proname in ('claim_invite', 'admin_create_invite', 'cleanup_agent_invites')) = 3 as functions_ok;
+       (select count(*) from pg_proc where proname in ('claim_profile', 'admin_create_invite', 'cleanup_agent_invites')) = 3 as functions_ok;

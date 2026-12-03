@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/images.dart';
+import '../../config.dart';
 import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
@@ -16,6 +18,7 @@ import '../../widgets/zicons.dart';
 import '../../utils/download.dart';
 import '../help/help_screen.dart';
 import '../promotion/crop_dialog.dart';
+import '../post/post_wizard.dart';
 import '../property_screen.dart';
 import '../public_profile_screen.dart';
 import '../support/ticket_chat_screen.dart';
@@ -23,6 +26,7 @@ import '../support/ticket_chat_screen.dart';
 part 'admin_extra.dart';
 part 'admin_owner.dart';
 part 'admin_risk.dart';
+part 'admin_team_drafts.dart';
 
 // ======================================================================
 // Кабинет команды Zumi. Доступен только role = 'admin' (проверяет сервер).
@@ -525,8 +529,10 @@ class _AccountsState extends State<_Accounts> {
       child: _Loader<List<AccountItem>>(
         future: _future,
         builder: (list) {
-          if (list.isEmpty) return Column(children: [const _AccountTypeTool(), _emptyDone('No new accounts.')]);
-          return Column(children: [const _AccountTypeTool(), for (final a in list) _accountCard(a)]);
+          if (list.isEmpty) {
+            return Column(children: [const _AccountTypeTool(), const _InvitesTool(), _emptyDone('No new accounts.')]);
+          }
+          return Column(children: [const _AccountTypeTool(), const _InvitesTool(), for (final a in list) _accountCard(a)]);
         },
       ),
     );
@@ -584,6 +590,11 @@ class _AccountsState extends State<_Accounts> {
               _actionBtn('Open licence', () => widget.onOpen(_Section.licences)),
             _actionBtn('Block', () => _act(a, 'ban'), danger: true),
           ]),
+        ],
+        // команда готовит объявления за агента — черновиками в его аккаунте, публикует он сам
+        if (a.isAgent && !a.banned) ...[
+          const SizedBox(height: 6),
+          _DraftActions(target: DraftTarget(agentId: a.id, name: a.fullName ?? 'the agent', phone: a.phone)),
         ],
         if (a.isAgent && !a.banned && (context.read<AppState>().user?.isOwner ?? false)) ...[
           const SizedBox(height: 8),

@@ -184,6 +184,17 @@ class SupabaseRepository implements Repository {
         ('ASK_SUPPORT', 'Please write to support to change your account type.'),
         ('USER_NOT_FOUND', 'No account with this email.'),
         ('IN_AGENCY', 'This agent is in an agency — they must leave it first.'),
+        ('NOT_AN_AGENT', 'The team prepares listings only for agent accounts.'),
+        ('ACCOUNT_BLOCKED', 'This account is blocked.'),
+        ('NOT_PREPARED', 'This listing is already published or was removed.'),
+        ('PHONE_MISMATCH', 'This invite is for another phone number. Confirm the number from the invite.'),
+        ('INVITE_EXPIRED', 'This invite link has expired. Ask the Zumi team for a new one.'),
+        ('INVITE_NOT_FOUND', 'This invite link is not valid or was already used.'),
+        ('PHONE_HAS_ACCOUNT', 'This phone already has a Zumi account — prepare listings in that account instead.'),
+        ('INVITE_EXISTS', 'There is already an open invite for this phone.'),
+        ('BAD_PHONE', 'Please enter a valid phone number with the country code.'),
+        ('NAME_REQUIRED', 'Please enter the agent\'s name.'),
+        ('TOO_MANY_ROWS', 'Up to 200 rows at a time.'),
       ]) {
         if (e.message.contains(k)) throw AppException(msg, code: k);
       }
@@ -659,6 +670,95 @@ class SupabaseRepository implements Repository {
         if (p == null) throw AppException('Listing was saved but could not be loaded');
         return p;
       });
+
+  // ---------- команда готовит объявления за агента (044) и «забрать профиль» (045) ----------
+  /// Те же поля, что у формы агента, — для серверной функции _make_prepared
+  Map<String, dynamic> _draftFields(ListingDraft d) {
+    final area = d.area;
+    return {
+      'title': d.title.trim(),
+      'description': d.description.trim(),
+      'deal_type': d.dealType == DealType.sale ? 'sale' : 'rent',
+      'property_type': d.propertyType.name,
+      'price': d.price ?? 0,
+      'currency': d.currency,
+      'rent_period': d.dealType == DealType.rent ? d.rentPeriod : null,
+      'bedrooms': d.propertyType == PropertyType.land ? null : d.bedrooms,
+      'bathrooms': d.propertyType == PropertyType.land ? null : d.bathrooms,
+      'area_sqm': d.areaSqm,
+      'amenities': d.amenities.toList(),
+      'area_id': area?.id,
+      'lat': d.lat ?? area?.lat,
+      'lng': d.lng ?? area?.lng,
+      'address': d.address.trim(),
+      'nearby': d.nearby,
+      'contact_phone': d.contactPhone.trim(),
+      'room_info': d.propertyType == PropertyType.room ? d.roomInfo.toJson() : null,
+      'units_total': d.unitsTotalToSave,
+      'units_available': d.unitsAvailableToSave,
+      'advance_months': d.advanceMonthsToSave,
+    };
+  }
+
+  @override
+  Future<String> adminCreateDraft(DraftTarget t, ListingDraft d) => _guard(() async {
+        final uid = _requireUserId();
+        final fields = _draftFields(d);
+        final id = t.agentId != null
+            ? await _db.rpc('admin_create_draft', params: {'p_agent': t.agentId, 'p': fields}) as String
+            : await _db.rpc('admin_create_invite_draft', params: {'p_invite': t.inviteId, 'p': fields}) as String;
+        // фото: файлы — в папку сотрудника команды, ссылки — к черновику агента
+        final rows = await _photoRows(uid, id, d.photos, const {});
+        if (rows.isNotEmpty) {
+          await _db.rpc('admin_set_draft_images', params: {
+            'p_property': id,
+            'p_rows': [for (final r in rows) {'url': r['url'], 'thumb_url': r['thumb_url']}],
+          });
+        }
+        return id;
+      });
+
+  @override
+  Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows) => _guard(() async {
+        final res = await _db.rpc('admin_import_drafts',
+            params: {'p_agent': t.agentId, 'p_rows': rows, 'p_invite': t.inviteId}) as List;
+        return res.map((e) => ImportRowResult.fromMap(Map<String, dynamic>.from(e as Map))).toList();
+      });
+
+  @override
+  Future<String> publishPrepared(String id) =>
+      _guard(() async => (await _db.rpc('publish_prepared', params: {'p_property': id})) as String);
+
+  @override
+  Future<List<AgentInvite>> adminInvites() => _guard(() async {
+        final res = await _db.rpc('admin_invites') as List? ?? const [];
+        return res.map((e) => AgentInvite.fromMap(Map<String, dynamic>.from(e as Map))).toList();
+      });
+
+  @override
+  Future<(String, String)> adminCreateInvite(String name, String? agency, String phone) => _guard(() async {
+        final res = Map<String, dynamic>.from(await _db.rpc('admin_create_invite',
+            params: {'p_name': name, 'p_agency': agency, 'p_phone': phone}) as Map);
+        return (res['id'] as String, res['token'] as String);
+      });
+
+  @override
+  Future<String> adminInviteNewLink(String id) => _guard(() async {
+        final res = Map<String, dynamic>.from(await _db.rpc('admin_invite_new_link', params: {'p_invite': id}) as Map);
+        return res['token'] as String;
+      });
+
+  @override
+  Future<void> adminCancelInvite(String id) =>
+      _guard(() async => _db.rpc('admin_cancel_invite', params: {'p_invite': id}));
+
+  @override
+  Future<Map<String, dynamic>> claimProfileInfo(String token) => _guard(() async =>
+      Map<String, dynamic>.from((await _db.rpc('claim_profile_info', params: {'p_token': token})) as Map? ?? const {}));
+
+  @override
+  Future<int> claimProfile(String token) =>
+      _guard(() async => ((await _db.rpc('claim_profile', params: {'p_token': token})) as num).toInt());
 
   /// Строки property_images по порядку фото. Новые фото загружаются, старые остаются как были.
   Future<List<Map<String, dynamic>>> _photoRows(

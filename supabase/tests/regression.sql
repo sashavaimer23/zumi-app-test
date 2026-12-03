@@ -730,13 +730,13 @@ reset role;
 select zt.ok('invite: code made', (select length(code) = 6 from t_inv));
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000e1', false);
 set role authenticated;
-select zt.ok('invite: new person claims', public.claim_invite((select code from t_inv)));
-select zt.ok('invite: only once', not public.claim_invite((select code from t_inv)));
+select zt.ok('invite: new person claims', public.claim_profile((select code from t_inv)));
+select zt.ok('invite: only once', not public.claim_profile((select code from t_inv)));
 reset role;
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000d2', false);
 set role authenticated;
 select zt.ok('invite: counter', (public.my_invite()->>'invited')::int = 1);
-select zt.ok('invite: cannot invite yourself', not public.claim_invite((select code from t_inv)));
+select zt.ok('invite: cannot invite yourself', not public.claim_profile((select code from t_inv)));
 reset role;
 
 -- ---------- 042: защита от мошенников ----------
@@ -965,35 +965,35 @@ select zt.ok('045: drafts of an unclaimed profile are not public',
   not exists (select 1 from property_feed where title = 'Prepared 3 bed house'));
 select zt.ok('045: the link shows name, masked phone and number of drafts',
   (select (j->>'ok')::boolean and (j->>'drafts')::int = 1 and j->>'phone_hint' not like '%000111%'
-     from (select public.claim_invite_info((select j->>'token' from t45)) j) x));
-select zt.ok('045: a wrong link says not found', (public.claim_invite_info('nope')->>'reason') = 'not_found');
+     from (select public.claim_profile_info((select j->>'token' from t45)) j) x));
+select zt.ok('045: a wrong link says not found', (public.claim_profile_info('nope')->>'reason') = 'not_found');
 insert into auth.users(id, email, raw_user_meta_data) values
  ('a0000000-0000-0000-0000-0000000000c1', 'grace@x.zm', '{"full_name":"","role":"owner","terms_accepted":true}'),
  ('a0000000-0000-0000-0000-0000000000c2', 'other@x.zm', '{"full_name":"Other","role":"owner","terms_accepted":true}');
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
 select zt.err('045: phone must be confirmed with a code first', 'PHONE_REQUIRED',
-  format('select public.claim_invite(%L)', (select j->>'token' from t45)));
+  format('select public.claim_profile(%L)', (select j->>'token' from t45)));
 update profiles set phone = '+260 96 5550777', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c2';
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c2', false);
 select zt.err('045: a different confirmed phone cannot take the profile', 'PHONE_MISMATCH',
-  format('select public.claim_invite(%L)', (select j->>'token' from t45)));
+  format('select public.claim_profile(%L)', (select j->>'token' from t45)));
 update profiles set phone = '+260977000111', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c1';
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
 select zt.ok('045: matching phone takes the profile and drafts',
-  public.claim_invite((select j->>'token' from t45)) = 1
+  public.claim_profile((select j->>'token' from t45)) = 1
   and (select role = 'agent' and full_name = 'Grace Phiri' and agency_name = 'Phiri Homes'
          from profiles where id = 'a0000000-0000-0000-0000-0000000000c1')
   and (select owner_id = 'a0000000-0000-0000-0000-0000000000c1' and status = 'prepared'
          from properties where title = 'Prepared 3 bed house'));
 select zt.err('045: the link works only once', 'INVITE_NOT_FOUND',
-  format('select public.claim_invite(%L)', (select j->>'token' from t45)));
+  format('select public.claim_profile(%L)', (select j->>'token' from t45)));
 -- просроченная ссылка и уборка через 30 дней
 select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
 create temp table t45b as select public.admin_create_invite('Old Invite', null, '0977 000 222') as j;
 select public.admin_create_invite_draft(((select j->>'id' from t45b))::uuid,
   '{"title":"Forgotten draft","deal_type":"sale","property_type":"land","price":"100000"}');
 update agent_invites set expires_at = now() - interval '1 day' where id = ((select j->>'id' from t45b))::uuid;
-select zt.ok('045: expired link says expired', (public.claim_invite_info((select j->>'token' from t45b))->>'reason') = 'expired');
+select zt.ok('045: expired link says expired', (public.claim_profile_info((select j->>'token' from t45b))->>'reason') = 'expired');
 update agent_invites set created_at = now() - interval '31 days' where id = ((select j->>'id' from t45b))::uuid;
 select public.cleanup_agent_invites();
 select zt.ok('045: after 30 days unused invite and its drafts are deleted',

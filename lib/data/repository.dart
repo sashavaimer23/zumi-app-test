@@ -6,6 +6,17 @@ import '../models/models.dart';
 ///  - SupabaseRepository — настоящий сервер;
 ///  - DemoRepository — всё в памяти, чтобы приложение работало без сервера.
 abstract class Repository {
+  // ---------- команда готовит объявления за агента (044) и «забрать профиль» (045) ----------
+  Future<String> adminCreateDraft(DraftTarget t, ListingDraft d);
+  Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows);
+  Future<String> publishPrepared(String id);
+  Future<List<AgentInvite>> adminInvites();
+  Future<(String, String)> adminCreateInvite(String name, String? agency, String phone);
+  Future<String> adminInviteNewLink(String id);
+  Future<void> adminCancelInvite(String id);
+  Future<Map<String, dynamic>> claimProfileInfo(String token);
+  Future<int> claimProfile(String token);
+
   // ---------- умная подстройка («For you», миграция 043) ----------
   /// kind: view | save | contact | search | goal. Никогда не бросает ошибок.
   Future<void> trackInterest(String kind, {String? propertyId, Map<String, dynamic>? filters});

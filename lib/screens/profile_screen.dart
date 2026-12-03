@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../config.dart';
 import '../features.dart';
 import '../models/models.dart';
+import 'verify/phone_verify_screen.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/availability.dart';
@@ -156,7 +157,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   final advice = snap.data![2] as Map<String, ListingStats>;
                   final rating = user.isAgent && snap.data!.length > 3 ? snap.data![3] as Rating : null;
                   final hiddenList = listings.where((p) => p.hiddenFromSearch).toList();
-                  final shownList = listings.where((p) => !p.hiddenFromSearch).toList();
+                  // подготовлено командой Zumi — отдельным блоком сверху, публикует сам владелец (044)
+                  final preparedList = listings.where((p) => p.isPrepared).toList();
+                  final shownList = listings.where((p) => !p.hiddenFromSearch && !p.isPrepared).toList();
                   final toAnswer = listings.where((p) => p.needsAvailabilityAnswer && p.isFresh).length;
                   final showHidden = _showHidden && hiddenList.isNotEmpty;
                   final list = showHidden ? hiddenList : shownList;
@@ -215,6 +218,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ]),
                       ),
+                    ],
+                    if (preparedList.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      _PreparedBlock(list: preparedList),
                     ],
                     const SizedBox(height: 28),
                     Row(children: [
@@ -689,7 +696,7 @@ class _MyListingTile extends StatelessWidget {
                   value: 'archive',
                   child: Text(p.dealType == DealType.sale ? 'Mark as sold' : 'Mark as rented'),
                 ),
-              if (!active && !p.isPending)
+              if (!active && !p.isPending && !p.isPrepared)
                 PopupMenuItem(
                   value: 'activate',
                   child: Text(p.hiddenByTeam ? 'Send for review again' : 'Show in search again'),
@@ -699,6 +706,23 @@ class _MyListingTile extends StatelessWidget {
           ),
         ]),
       ),
+      // подготовлено командой: опубликовать может только сам владелец
+      if (p.isPrepared)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(children: [
+            const Expanded(
+              child: Text('Not visible to people yet. Check it, edit if needed, then publish.',
+                  style: TextStyle(fontSize: 12, color: Zc.grey)),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Zc.orange, minimumSize: const Size(96, 40)),
+              onPressed: () => publishPreparedListing(context, p),
+              child: const Text('Publish'),
+            ),
+          ]),
+        ),
       // «ещё доступно?» — одним нажатием
       if (StillAvailableCard.shows(p)) StillAvailableCard(p: p, margin: const EdgeInsets.only(top: 10)),
       // советы после публикации и цифры за 7 дней
@@ -713,6 +737,7 @@ class _MyListingTile extends StatelessWidget {
         'rented' => 'Rented · hidden',
         'draft' => 'Draft',
         'pending' => 'Under review',
+        'prepared' => 'Prepared by Zumi team',
         _ => p.hiddenByTeam ? 'Hidden by Zumi' : 'Hidden by you',
       };
 }
@@ -872,4 +897,96 @@ class _SeekerCard extends StatelessWidget {
           ]),
         ),
       ]);
+}
+
+
+/// Опубликовать подготовленное командой объявление. Дальше всё как обычно: лимит, телефон, лицензия, проверка.
+/// Возвращает true, если опубликовано (или ушло на проверку).
+Future<bool> publishPreparedListing(BuildContext context, Property p, {bool quiet = false}) async {
+  final app = context.read<AppState>();
+  try {
+    final status = await app.repo.publishPrepared(p.id);
+    app.dataChanged();
+    if (!quiet && context.mounted) {
+      showSnack(
+          context,
+          status == 'active'
+              ? 'Published — it is in search now'
+              : 'Sent — the Zumi team checks it, usually within a few hours');
+    }
+    return true;
+  } on AppException catch (e) {
+    if (!context.mounted) return false;
+    if (e.code == 'PHONE_REQUIRED') {
+      final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const PhoneVerifyScreen()));
+      if (!context.mounted) return false;
+      await app.repo.refreshUser();
+      if (ok == true && context.mounted) return publishPreparedListing(context, p, quiet: quiet);
+      return false;
+    }
+    showSnack(context, e.message);
+    return false;
+  } catch (e) {
+    if (context.mounted) showSnack(context, '$e');
+    return false;
+  }
+}
+
+/// «Your listings are ready — review and publish»
+class _PreparedBlock extends StatefulWidget {
+  const _PreparedBlock({required this.list});
+  final List<Property> list;
+
+  @override
+  State<_PreparedBlock> createState() => _PreparedBlockState();
+}
+
+class _PreparedBlockState extends State<_PreparedBlock> {
+  bool _busy = false;
+
+  Future<void> _publishAll() async {
+    setState(() => _busy = true);
+    var done = 0;
+    for (final p in widget.list) {
+      if (!mounted) return;
+      final ok = await publishPreparedListing(context, p, quiet: true);
+      if (!ok) break; // лимит, телефон и т.п. — сообщение уже показано
+      done++;
+    }
+    if (mounted) {
+      setState(() => _busy = false);
+      if (done > 0) showSnack(context, done == 1 ? '1 listing published' : '$done listings published');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.list.length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Zc.orangeSoft, borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Your listings are ready — review and publish',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Zc.green)),
+          const SizedBox(height: 6),
+          Text(
+            'The Zumi team prepared ${n == 1 ? '1 listing' : '$n listings'} from the details you sent. '
+            'Check ${n == 1 ? 'it' : 'each one'}, edit if needed and publish. People see nothing until you publish.',
+            style: const TextStyle(fontSize: 13.5, height: 1.4, color: Zc.text),
+          ),
+          if (n > 1) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Zc.orange),
+              onPressed: _busy ? null : _publishAll,
+              child: Text(_busy ? 'Publishing…' : 'Publish all ($n)'),
+            ),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 12),
+      for (final p in widget.list) _MyListingTile(p: p),
+    ]);
+  }
 }

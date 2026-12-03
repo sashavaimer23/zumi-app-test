@@ -17,6 +17,7 @@ import '../widgets/wide_card.dart';
 import '../widgets/zicons.dart';
 import 'lazy_screens.dart';
 import 'lazy_map.dart';
+import 'claim_profile_screen.dart';
 import 'chats_screen.dart';
 import 'home_screen.dart';
 import 'post/post_wizard.dart';
@@ -143,6 +144,14 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
         return;
       }
       if (q['invite'] != null) context.read<AppState>().setPendingInvite(q['invite']!);
+      // «забрать профиль» (045): ссылка от команды Zumi
+      final claim = q['claim'] ?? context.read<AppState>().pendingClaim;
+      if (claim != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(claim)) {
+        await context.read<AppState>().setPendingClaim(claim);
+        if (!mounted) return;
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ClaimProfileScreen(token: claim)));
+        return;
+      }
       if (q['signup'] != null) {
         // со страницы zumihome.com/agents: «Join as an agent» / «Register your agency»
         final role = const ['agency', 'owner', 'seeker'].contains(q['signup']) ? q['signup']! : 'agent';

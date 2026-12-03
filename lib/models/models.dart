@@ -353,6 +353,9 @@ class Property {
 
   bool get isPending => status == 'pending';
 
+  /// Подготовлено командой Zumi — ждёт, пока владелец сам опубликует (044)
+  bool get isPrepared => status == 'prepared';
+
   // ---------- «Ещё доступно?» и скрытые объявления ----------
   /// Через сколько дней спросить «ещё доступно?» и через сколько скрыть без ответа
   static const askAfterDays = 30;
@@ -2800,4 +2803,58 @@ class Recommended {
   const Recommended(this.property, this.reason);
   final Property property;
   final String reason;
+}
+
+
+/// Для кого команда готовит объявление: агент с аккаунтом или ещё ничей профиль (приглашение)
+class DraftTarget {
+  const DraftTarget({this.agentId, this.inviteId, required this.name, this.phone});
+  final String? agentId;
+  final String? inviteId;
+  final String name;
+  final String? phone;
+}
+
+/// Строка импорта таблицы: сохранена или почему нет
+class ImportRowResult {
+  const ImportRowResult(this.row, this.ok, this.error);
+  final int row;
+  final bool ok;
+  final String? error;
+
+  factory ImportRowResult.fromMap(Map<String, dynamic> m) =>
+      ImportRowResult((m['row'] as num).toInt(), m['ok'] == true, m['error'] as String?);
+}
+
+/// Приглашение «забрать профиль» (045)
+class AgentInvite {
+  const AgentInvite({
+    required this.id,
+    required this.fullName,
+    this.agencyName,
+    required this.phone,
+    required this.status,
+    required this.drafts,
+    required this.expiresAt,
+    this.createdBy,
+  });
+  final String id;
+  final String fullName;
+  final String? agencyName;
+  final String phone;
+  final String status; // open | expired | claimed | cancelled
+  final int drafts;
+  final DateTime expiresAt;
+  final String? createdBy;
+
+  factory AgentInvite.fromMap(Map<String, dynamic> m) => AgentInvite(
+        id: m['id'] as String,
+        fullName: (m['full_name'] as String?) ?? '',
+        agencyName: m['agency_name'] as String?,
+        phone: (m['phone'] as String?) ?? '',
+        status: (m['status'] as String?) ?? 'open',
+        drafts: (m['drafts'] as num?)?.toInt() ?? 0,
+        expiresAt: DateTime.tryParse('${m['expires_at']}') ?? DateTime.now(),
+        createdBy: m['created_by'] as String?,
+      );
 }

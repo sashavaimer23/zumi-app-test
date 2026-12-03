@@ -9140,6 +9140,9 @@ end $mig$;
 --  4. Профиль (имя, агентство) и черновики переходят агенту; публикует он сам (044).
 --  5. Неиспользованные приглашения и их черновики удаляются через 30 дней.
 --  Команда никогда не входит в аккаунт агента и не знает его пароль.
+--  ВАЖНО: пока включён тестовый режим кодов (otp_test_mode = true, код всегда 123456),
+--  подтверждение телефона кодом ничего не доказывает — отправляйте ссылки агентам только после
+--  выключения тестового режима или с подтверждением через WhatsApp (человек пишет нам сам).
 --  Правила доступа (RLS) не меняются, ничего существующего не удаляется.
 -- =====================================================================
 
@@ -9243,7 +9246,7 @@ $$;
 grant execute on function public.admin_invites() to authenticated;
 
 -- ---------- агент: что по ссылке (показываем до входа, без лишних данных) ----------
-create or replace function public.claim_invite_info(p_token text)
+create or replace function public.claim_profile_info(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public, extensions as $$
 declare i agent_invites%rowtype;
 begin
@@ -9257,10 +9260,10 @@ begin
     'drafts', (select count(*) from properties p where p.invite_id = i.id and p.status = 'prepared'),
     'expires_at', i.expires_at);
 end $$;
-grant execute on function public.claim_invite_info(text) to anon, authenticated;
+grant execute on function public.claim_profile_info(text) to anon, authenticated;
 
 -- ---------- агент: забрать профиль ----------
-create or replace function public.claim_invite(p_token text)
+create or replace function public.claim_profile(p_token text)
 returns int language plpgsql security definer set search_path = public, extensions as $$
 declare i agent_invites%rowtype; me profiles%rowtype; v_n int;
 begin
@@ -9290,7 +9293,7 @@ begin
   perform public._audit_sys('invite_claimed', 'invite', i.id::text, v_n || ' drafts → ' || me.id);
   return v_n;
 end $$;
-grant execute on function public.claim_invite(text) to authenticated;
+grant execute on function public.claim_profile(text) to authenticated;
 
 -- ---------- уборка: через 30 дней неиспользованные приглашения и их черновики удаляются ----------
 create or replace function public.cleanup_agent_invites()

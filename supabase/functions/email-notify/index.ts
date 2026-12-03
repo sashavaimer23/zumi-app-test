@@ -118,6 +118,19 @@ function compose(it: Item, site: string): { subject: string; title: string; body
         button: "Open Admin → Risk",
         link: `${site}/?open=admin_risk`,
       };
+    case "team_drafts": {
+      // агенту: команда Zumi подготовила объявления — проверить и опубликовать (миграция 044)
+      const n = Number(d.count ?? 1);
+      return {
+        subject: "Your listings are ready — review and publish",
+        title: n === 1 ? "Your listing is ready" : `Your ${n} listings are ready`,
+        body: `The Zumi team prepared ${n === 1 ? "a listing" : `${n} listings`} from the details you sent` +
+          (d.title ? `, for example <b>${esc(d.title)}</b>` : "") + `.<br><br>` +
+          `Nobody sees ${n === 1 ? "it" : "them"} yet. Check, edit if needed, and tap <b>Publish</b> — it takes a minute.`,
+        button: "Review and publish",
+        link: `${site}/?open=listings`,
+      };
+    }
     default:
       return { subject: "News from Zumi", title: "Zumi", body: "", button: "Open Zumi", link: site };
   }

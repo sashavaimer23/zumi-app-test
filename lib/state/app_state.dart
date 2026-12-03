@@ -146,6 +146,15 @@ class AppState extends ChangeNotifier {
 
   static const _kFav = 'favorites';
   static const _kInvite = 'pending_invite';
+  static const _kClaim = 'pending_claim';
+
+  /// Ссылка «забрать профиль» (?claim=…): помним, пока агент регистрируется и подтверждает телефон
+  String? get pendingClaim => _prefs.getString(_kClaim);
+  Future<void> setPendingClaim(String token) async {
+    if (RegExp(r'^[0-9a-f]{64}$').hasMatch(token)) await _prefs.setString(_kClaim, token);
+  }
+
+  Future<void> clearPendingClaim() => _prefs.remove(_kClaim);
 
   /// Пришёл по ссылке-приглашению (?invite=КОД) — запоминаем до регистрации
   void setPendingInvite(String code) {

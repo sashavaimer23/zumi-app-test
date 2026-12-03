@@ -16,6 +16,26 @@ import 'repository.dart';
 /// открыть и показать ещё до подключения Supabase.
 class DemoRepository implements Repository {
   @override
+  Future<String> adminCreateDraft(DraftTarget t, ListingDraft d) async => throw AppException('Not available in demo');
+  @override
+  Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows) async => const [];
+  @override
+  Future<String> publishPrepared(String id) async => 'pending';
+  @override
+  Future<List<AgentInvite>> adminInvites() async => const [];
+  @override
+  Future<(String, String)> adminCreateInvite(String name, String? agency, String phone) async =>
+      throw AppException('Not available in demo');
+  @override
+  Future<String> adminInviteNewLink(String id) async => throw AppException('Not available in demo');
+  @override
+  Future<void> adminCancelInvite(String id) async {}
+  @override
+  Future<Map<String, dynamic>> claimProfileInfo(String token) async => const {'ok': false, 'reason': 'not_found'};
+  @override
+  Future<int> claimProfile(String token) async => 0;
+
+  @override
   Future<void> trackInterest(String kind, {String? propertyId, Map<String, dynamic>? filters}) async {}
   @override
   Future<List<Recommended>> recommendForMe({int limit = 12}) async => const [];

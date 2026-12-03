@@ -27,10 +27,14 @@ import '../../widgets/zicons.dart';
 /// Подача объявления в 5 шагов (макеты «постинг 1–5»).
 /// Лимиты: агент 5 бесплатных объявлений, собственник 2 (настраивается в таблице role_limits).
 class PostWizard extends StatefulWidget {
-  const PostWizard({super.key, this.editing});
+  const PostWizard({super.key, this.editing, this.forAgent});
 
   /// Если задано — правка этого объявления (открывается отдельным экраном)
   final Property? editing;
+
+  /// Команда Zumi готовит объявление за агента: сохраняется черновиком в его аккаунте,
+  /// публикует агент сам (044/045). Открывается из админки.
+  final DraftTarget? forAgent;
 
   @override
   State<PostWizard> createState() => _PostWizardState();
@@ -163,7 +167,7 @@ class _PostWizardState extends State<PostWizard> {
   bool get _dirty => _step > 1 || _title.text.isNotEmpty || _d.photos.isNotEmpty;
 
   Future<void> _close() async {
-    if (_editing) {
+    if (_editing || widget.forAgent != null) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -210,7 +214,7 @@ class _PostWizardState extends State<PostWizard> {
           footer: AgentsLink(compact: true));
     }
     // аккаунт команды Zumi не публикует объявления (это проверяет и сервер)
-    if (app.user!.isAdmin) {
+    if (app.user!.isAdmin && widget.forAgent == null) {
       return const Scaffold(
         body: SafeArea(
           child: EmptyState(
@@ -225,8 +229,8 @@ class _PostWizardState extends State<PostWizard> {
     if (_quotaUser != app.user!.id) {
       _quotaUser = app.user!.id;
       // при правке лимит не проверяем — объявление уже есть
-      _quota = _editing ? Future<Quota>.value(const Quota(0, 999)) : app.repo.myQuota();
-      if (!_editing) _phone.text = app.user!.phone ?? '';
+      _quota = _editing || widget.forAgent != null ? Future<Quota>.value(const Quota(0, 999)) : app.repo.myQuota();
+      if (!_editing) _phone.text = widget.forAgent != null ? (widget.forAgent!.phone ?? '') : (app.user!.phone ?? '');
     }
 
     return Scaffold(
@@ -243,6 +247,17 @@ class _PostWizardState extends State<PostWizard> {
             }
 
             return Column(children: [
+              if (widget.forAgent != null)
+                Container(
+                  width: double.infinity,
+                  color: Zc.orangeSoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Text(
+                    'Zumi team: preparing a listing for ${widget.forAgent!.name}. '
+                    'It stays a draft in their account until they publish it.',
+                    style: const TextStyle(fontSize: 13, color: Zc.text),
+                  ),
+                ),
               // крестик и прогресс
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
@@ -869,7 +884,7 @@ class _PostWizardState extends State<PostWizard> {
         const SizedBox(height: 14),
         _Preview(draft: _d, price: previewPrice),
       ],
-      button: PrimaryButton(label: _editing ? 'Save changes' : 'Publish', loading: _publishing, onPressed: _publish),
+      button: PrimaryButton(label: _editing ? 'Save changes' : (widget.forAgent != null ? 'Save draft for agent' : 'Publish'), loading: _publishing, onPressed: _publish),
     );
   }
 
@@ -911,7 +926,7 @@ class _PostWizardState extends State<PostWizard> {
       return;
     }
     // публиковать можно только с подтверждённым телефоном (подтверждается один раз)
-    if (!_editing && !(context.read<AppState>().user?.phoneVerified ?? false)) {
+    if (!_editing && widget.forAgent == null && !(context.read<AppState>().user?.phoneVerified ?? false)) {
       final ok = await _askPhone();
       if (!ok || !mounted) return;
     }
@@ -932,6 +947,22 @@ class _PostWizardState extends State<PostWizard> {
         app.dataChanged();
         nav.pop(true);
         messenger.showSnackBar(const SnackBar(content: Text('Changes saved')));
+      } catch (e) {
+        if (mounted) showSnack(context, '$e');
+      } finally {
+        if (mounted) setState(() => _publishing = false);
+      }
+      return;
+    }
+    // команда: черновик в аккаунт агента, публикует он сам
+    if (widget.forAgent != null) {
+      final nav = Navigator.of(context);
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await app.repo.adminCreateDraft(widget.forAgent!, _d);
+        nav.pop(true);
+        messenger.showSnackBar(SnackBar(
+            content: Text('Draft saved for ${widget.forAgent!.name}. They will get an email to review and publish it.')));
       } catch (e) {
         if (mounted) showSnack(context, '$e');
       } finally {

@@ -16,7 +16,10 @@ import '../../widgets/zicons.dart';
 /// Значок «телефон подтверждён» даётся только за код через WhatsApp или SMS.
 /// Возвращает true через Navigator.pop, если телефон подтверждён.
 class PhoneVerifyScreen extends StatefulWidget {
-  const PhoneVerifyScreen({super.key, this.afterSignup = false});
+  const PhoneVerifyScreen({super.key, this.afterSignup = false, this.reason});
+
+  /// Своё пояснение сверху (например, «подтвердите номер из приглашения»)
+  final String? reason;
 
   /// Показан сразу после регистрации — тогда есть кнопка «Skip for now»
   final bool afterSignup;
@@ -233,6 +236,10 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             const Icon(ZI.mobile, size: 48, color: Zc.orange),
             const SizedBox(height: 18),
             Text(code == null ? 'Verify your phone' : 'Press Send in WhatsApp', style: zHeadline(context, size: 34)),
+            if (widget.reason != null && code == null) ...[
+              const SizedBox(height: 8),
+              Text(widget.reason!, style: const TextStyle(fontSize: 15, color: Zc.orange, height: 1.35)),
+            ],
             const SizedBox(height: 10),
             Text(
               code == null
@@ -313,6 +320,10 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
             const Icon(ZI.mobile, size: 48, color: Zc.orange),
             const SizedBox(height: 18),
             Text(_codeSent ? 'Enter the code' : 'Verify your phone', style: zHeadline(context, size: 34)),
+            if (widget.reason != null && !_codeSent) ...[
+              const SizedBox(height: 8),
+              Text(widget.reason!, style: const TextStyle(fontSize: 15, color: Zc.orange, height: 1.35)),
+            ],
             const SizedBox(height: 10),
             Text(
               _codeSent
