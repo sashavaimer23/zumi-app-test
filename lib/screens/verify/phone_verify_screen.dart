@@ -39,7 +39,10 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
   String _sentTo = '';
 
   // ---- подтверждение через WhatsApp: человек сам пишет нам код ----
-  bool get _waMode => Features.waVerifyNumber != null && !context.read<AppState>().repo.isDemo;
+  bool get _waMode => Features.waVerifyNumber != null && !context.read<AppState>().repo.isDemo && !_useCode;
+  /// «Нет WhatsApp» → код (работает, пока включён тестовый режим кодов 123456;
+  /// когда он выключен, сервер настоящие SMS не шлёт — тогда возвращаем к WhatsApp)
+  bool _useCode = false;
   String? _waCode;
   String? _waNumber;
   Timer? _waPoll;
@@ -88,6 +91,11 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
     try {
       final test = await context.read<AppState>().repo.sendCode(_channel, dest);
       if (!mounted) return;
+      if (!test && _useCode && _channel != 'email') {
+        setState(() => _useCode = false);
+        showSnack(context, 'Codes by SMS are not available yet — please confirm with WhatsApp.');
+        return;
+      }
       setState(() {
         _codeSent = true;
         _sentTo = dest!;
@@ -292,6 +300,19 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
               'No WhatsApp on your phone? Write to us in Profile → Help & support and we will help you confirm it.',
               style: TextStyle(fontSize: 12, color: Zc.grey, height: 1.35),
             ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => setState(() {
+                  _waPoll?.cancel();
+                  _useCode = true;
+                  _channel = 'sms';
+                }),
+                child: const Text('Get a code instead', style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w600)),
+              ),
+            ),
           ],
         ),
       ),
@@ -374,6 +395,13 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> {
               ],
               const SizedBox(height: 30),
               PrimaryButton(label: 'Send code', width: double.infinity, loading: _loading, onPressed: _send),
+              if (_useCode)
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => _useCode = false),
+                    child: const Text('Back to WhatsApp', style: TextStyle(color: Zc.grey)),
+                  ),
+                ),
             ] else ...[
               TextField(
                 controller: _code,
