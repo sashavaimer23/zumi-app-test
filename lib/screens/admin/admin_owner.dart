@@ -340,7 +340,16 @@ class _HelpAdminState extends State<_HelpAdmin> {
         future: _rates,
         builder: (list) {
           final rated = list.where((r) => r.total > 0).toList();
-          if (rated.isEmpty) return _emptyDone('No ratings yet.');
+          if (rated.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: EmptyState(
+                icon: ZI.star,
+                title: 'No ratings yet',
+                subtitle: 'Under every help article people answer "Was this helpful?". Answers appear here.',
+              ),
+            );
+          }
           return Column(children: [
             for (final r in rated)
               _Card(
@@ -1247,20 +1256,31 @@ class _FeedbackState extends State<_Feedback> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('App feedback')),
-              ButtonSegment(value: 1, label: Text('Help articles')),
-            ],
-            selected: {_tab},
-            onSelectionChanged: (s) => setState(() => _tab = s.first),
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    // вкладки как в шапке админки (подчёркивание), а не вторая кнопка-переключатель над первой
+    Widget tab(int i, String label) {
+      final on = _tab == i;
+      return InkWell(
+        onTap: () => setState(() => _tab = i),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(2, 12, 2, 10),
+          margin: const EdgeInsets.only(right: 22),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: on ? Zc.green : Colors.transparent, width: 2.5)),
           ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 15, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Zc.green : Zc.grey)),
         ),
+      );
+    }
+
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 20),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Zc.chip))),
+        child: Row(children: [tab(0, 'About the app'), tab(1, 'Help articles')]),
       ),
       Expanded(child: _tab == 0 ? const _AppFeedbackList() : const _HelpAdmin(ratingsOnly: true)),
     ]);
@@ -1300,7 +1320,17 @@ class _AppFeedbackListState extends State<_AppFeedbackList> {
       child: _Loader<AppFeedbackReport>(
         future: _future,
         builder: (r) {
-          if (r.count == 0) return _emptyDone('No feedback in this period yet.');
+          if (r.count == 0) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: EmptyState(
+                icon: ZI.star,
+                title: 'No feedback yet',
+                subtitle: 'People rate Zumi in Settings → Send feedback about the app, '
+                    'or from the short "How is Zumi working for you?" card. Answers appear here.',
+              ),
+            );
+          }
           final issues = r.issues.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
           final items = [...r.items]..sort((a, b) {
               final c = a.rating.compareTo(b.rating);
@@ -1346,10 +1376,12 @@ class _AppFeedbackListState extends State<_AppFeedbackList> {
                   Row(children: [
                     for (var i = 1; i <= 5; i++)
                       Icon(i <= f.rating ? ZI.star : ZI.starLine, size: 16, color: Zc.orange),
-                    const Spacer(),
-                    Text('${f.who} · ${f.platform ?? ''} ${f.version ?? ''} · ${timeAgo(f.at)}',
-                        style: const TextStyle(fontSize: 12, color: Zc.grey)),
+                    const SizedBox(width: 10),
+                    Text(timeAgo(f.at), style: const TextStyle(fontSize: 12, color: Zc.grey)),
                   ]),
+                  const SizedBox(height: 2),
+                  Text([f.who, '${f.platform ?? ''} ${f.version ?? ''}'.trim()].where((x) => x.isNotEmpty).join(' · '),
+                      style: const TextStyle(fontSize: 12, color: Zc.grey)),
                   if (f.issues.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(f.issues.map((i) => kFeedbackIssues[i] ?? i).join(' · '),
