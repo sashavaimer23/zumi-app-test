@@ -102,19 +102,16 @@ class _AgentText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final n = allowed == null ? 'your' : '$allowed';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('A thank-you for our first agents', style: _title),
+      const Text('Welcome, Founding Agent 👑', style: _title),
       const SizedBox(height: 4),
-      Text(
-        'While Zumi is launching, you can post up to $n listings for free. '
-        'Everything you post now stays up — when paid plans start later, we will not remove your listings. '
-        'Early agents will also get special offers.',
+      const Text(
+        'Your listings and agent page are free. Share your page link with clients and in your groups.',
         style: _body,
       ),
       if (!licensed) ...[
         const SizedBox(height: 6),
-        const Text('Confirm your ZIEA licence to get a higher free limit and the "Licensed" badge.',
+        const Text('Confirm your ZIEA licence for more listings and the "Licensed" badge.',
             style: TextStyle(fontSize: 13, color: Zc.orange, fontWeight: FontWeight.w600, height: 1.4)),
       ],
     ]);
