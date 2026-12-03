@@ -416,7 +416,18 @@ class PropertySmallCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text('${p.city ?? 'Lusaka'}, ${p.areaName ?? ''}',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Zc.text)),
-            Text(sub, style: const TextStyle(fontSize: 13, color: Zc.grey)),
+            // цена — аккуратно, без жирного: сумма зелёным, «/ month» серым
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: formatMoney(p.price, p.currency), style: const TextStyle(color: Zc.green)),
+                if (p.dealType == DealType.rent)
+                  TextSpan(text: p.rentPeriod == 'day' ? ' / day' : ' / month', style: const TextStyle(color: Zc.grey)),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, height: 1.35),
+            ),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Zc.grey)),
           ],
         ),
       ),

@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/launch_banner.dart';
 import '../widgets/ads.dart';
 import '../widgets/agents_link.dart';
+import '../widgets/area_search.dart';
 import '../widgets/common.dart';
 import '../widgets/for_you.dart';
 import '../widgets/onboarding.dart';
@@ -157,10 +158,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openSearch(String query) {
+  /// район из подсказки — ищем строго по району; иначе — по тексту (название, улица)
+  void _openSearch(String text, Area? area) {
+    final f = _filters.copy()
+      ..areaId = area?.id
+      ..query = area == null ? text : '';
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => SearchScreen(initial: _filters.copy()..query = query)),
+      MaterialPageRoute(builder: (_) => SearchScreen(initial: f, initialText: text)),
     );
   }
 
@@ -208,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 16),
               const SectionHeader('Popular on Zumi'),
               SizedBox(
-                height: 215,
+                height: 236,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -273,7 +278,7 @@ class _HomeScreenState extends State<HomeScreen> {
 class _Hero extends StatefulWidget {
   const _Hero({required this.city, required this.onSearch});
   final String city;
-  final ValueChanged<String> onSearch;
+  final void Function(String text, Area? area) onSearch;
 
   @override
   State<_Hero> createState() => _HeroState();
@@ -377,23 +382,14 @@ class _HeroState extends State<_Hero> {
               Text(widget.city, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
               Container(width: 1, height: 28, margin: const EdgeInsets.symmetric(horizontal: 14), color: Zc.lightGrey),
               Expanded(
-                child: TextField(
-                  controller: _ctrl,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: widget.onSearch,
-                  decoration: const InputDecoration(
-                    hintText: 'Search neighbourhoods…',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                    isDense: true,
-                  ),
-                ),
+                child: AreaSearchField(controller: _ctrl, onSubmit: widget.onSearch),
               ),
               GestureDetector(
-                onTap: () => widget.onSearch(_ctrl.text),
+                onTap: () async {
+                  final areas = await context.read<AppState>().areas();
+                  final a = matchArea(_ctrl.text, areas);
+                  widget.onSearch(a?.name ?? _ctrl.text.trim(), a);
+                },
                 child: Container(
                   width: 50,
                   height: 50,
@@ -441,7 +437,7 @@ class _RecentlyViewedState extends State<_RecentlyViewed> {
           const SizedBox(height: 28),
           const SectionHeader('Recently viewed'),
           SizedBox(
-            height: 215,
+            height: 236,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 18),

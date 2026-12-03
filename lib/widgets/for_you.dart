@@ -91,7 +91,7 @@ class _ForYouListState extends State<_ForYouList> {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SectionHeader('For you'),
           SizedBox(
-            height: 262,
+            height: 283,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 18),

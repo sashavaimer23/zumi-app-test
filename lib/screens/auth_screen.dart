@@ -314,7 +314,25 @@ class _AuthScreenState extends State<AuthScreen> {
                 widget.reason ?? (_signUp ? 'List properties and chat with buyers and tenants.' : 'Sign in to post and chat.'),
                 style: const TextStyle(color: Zc.grey, fontSize: 15),
               ),
-              if (demo) ...[
+              // уже есть аккаунт — не нужно листать всю форму регистрации вниз
+              if (_signUp)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    const Text('Already have an account? ', style: TextStyle(fontSize: 15, color: Zc.text)),
+                    InkWell(
+                      onTap: () => setState(() => _signUp = false),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Text('Sign in',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w700, color: Zc.orange,
+                                decoration: TextDecoration.underline, decorationColor: Zc.orange)),
+                      ),
+                    ),
+                  ]),
+                ),
+              if (demo) ...
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),

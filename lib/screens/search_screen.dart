@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/area_search.dart';
 import '../widgets/common.dart';
 import '../widgets/results.dart';
 import '../widgets/zicons.dart';
@@ -11,9 +12,11 @@ import '../widgets/back_to_top.dart';
 
 /// Результаты поиска (макет search_houses): строка поиска, счётчик, Sort/Filter, список.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.initial, this.title});
+  const SearchScreen({super.key, required this.initial, this.title, this.initialText});
   final SearchFilters initial;
   final String? title;
+  /// что показать в строке поиска (название района, если искали по району)
+  final String? initialText;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -21,7 +24,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   late SearchFilters _filters = widget.initial;
-  late final _ctrl = TextEditingController(text: widget.initial.query);
+  late final _ctrl = TextEditingController(text: widget.initialText ?? widget.initial.query);
   Future<int>? _countFuture;
   int _loadedVersion = -1;
   int _token = 0;
@@ -37,10 +40,20 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  void _submit() => setState(() {
-        _filters = _filters.copy()..query = _ctrl.text;
-        _reload();
-      });
+  void _submit([String? text, Area? area]) async {
+    if (text == null) {
+      final areas = await context.read<AppState>().areas();
+      area = matchArea(_ctrl.text, areas);
+      text = area?.name ?? _ctrl.text.trim();
+    }
+    if (!mounted) return;
+    setState(() {
+      _filters = _filters.copy()
+        ..areaId = area?.id
+        ..query = area == null ? text! : '';
+      _reload();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,23 +100,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       const Icon(ZI.search, color: Zc.orange, size: 28),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: TextField(
-                          controller: _ctrl,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (_) => _submit(),
-                          decoration: const InputDecoration(
-                            hintText: 'Search neighbourhoods…',
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
+                        child: AreaSearchField(controller: _ctrl, onSubmit: (t, a) => _submit(t, a)),
                       ),
                       GestureDetector(
-                        onTap: _submit,
+                        onTap: () => _submit(),
                         child: Container(
                           width: 48,
                           height: 48,
