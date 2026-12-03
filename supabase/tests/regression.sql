@@ -968,22 +968,22 @@ select zt.ok('045: the link shows name, masked phone and number of drafts',
      from (select public.claim_profile_info((select j->>'token' from t45)) j) x));
 select zt.ok('045: a wrong link says not found', (public.claim_profile_info('nope')->>'reason') = 'not_found');
 insert into auth.users(id, email, raw_user_meta_data) values
- ('a0000000-0000-0000-0000-0000000000c1', 'grace@x.zm', '{"full_name":"","role":"owner","terms_accepted":true}'),
- ('a0000000-0000-0000-0000-0000000000c2', 'other@x.zm', '{"full_name":"Other","role":"owner","terms_accepted":true}');
-select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
+ ('a0000000-0000-0000-0000-00000000c451', 'grace45@x.zm', '{"full_name":"","role":"owner","terms_accepted":true}'),
+ ('a0000000-0000-0000-0000-00000000c452', 'other45@x.zm', '{"full_name":"Other","role":"owner","terms_accepted":true}');
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c451', false);
 select zt.err('045: phone must be confirmed with a code first', 'PHONE_REQUIRED',
   format('select public.claim_profile(%L)', (select j->>'token' from t45)));
-update profiles set phone = '+260 96 5550777', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c2';
-select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c2', false);
+update profiles set phone = '+260 96 5550745', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-00000000c452';
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c452', false);
 select zt.err('045: a different confirmed phone cannot take the profile', 'PHONE_MISMATCH',
   format('select public.claim_profile(%L)', (select j->>'token' from t45)));
-update profiles set phone = '+260977000111', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-0000000000c1';
-select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-0000000000c1', false);
+update profiles set phone = '+260977000111', phone_verified_at = now() where id = 'a0000000-0000-0000-0000-00000000c451';
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c451', false);
 select zt.ok('045: matching phone takes the profile', public.claim_profile((select j->>'token' from t45)) = 1);
 select zt.ok('045: profile details and drafts now belong to the agent',
   (select role = 'agent' and full_name = 'Grace Phiri' and agency_name = 'Phiri Homes'
-         from profiles where id = 'a0000000-0000-0000-0000-0000000000c1')
-  and (select owner_id = 'a0000000-0000-0000-0000-0000000000c1' and status = 'prepared'
+         from profiles where id = 'a0000000-0000-0000-0000-00000000c451')
+  and (select owner_id = 'a0000000-0000-0000-0000-00000000c451' and status = 'prepared'
          from properties where title = 'Prepared 3 bed house'));
 select zt.err('045: the link works only once', 'INVITE_NOT_FOUND',
   format('select public.claim_profile(%L)', (select j->>'token' from t45)));
