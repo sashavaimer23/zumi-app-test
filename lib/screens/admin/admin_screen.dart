@@ -312,17 +312,26 @@ class _Page extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 40), children: [
-      Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: zHeadline(context, size: 26)),
-            const SizedBox(height: 4),
-            Text(subtitle, style: const TextStyle(color: Zc.grey, fontSize: 14)),
-          ]),
-        ),
-        if (trailing != null) trailing!,
-      ]),
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final head = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: zHeadline(context, size: narrow ? 24 : 26)),
+      const SizedBox(height: 4),
+      Text(subtitle, style: const TextStyle(color: Zc.grey, fontSize: 14)),
+    ]);
+    return ListView(padding: EdgeInsets.fromLTRB(narrow ? 16 : 20, 18, narrow ? 16 : 20, 40), children: [
+      // на телефоне переключатели — под заголовком, иначе заголовок сжимается в столбик
+      if (narrow || trailing == null) ...[
+        head,
+        if (trailing != null) ...[
+          const SizedBox(height: 12),
+          Align(alignment: Alignment.centerLeft, child: trailing!),
+        ],
+      ] else
+        Row(children: [
+          Expanded(child: head),
+          const SizedBox(width: 16),
+          trailing!,
+        ]),
       const SizedBox(height: 18),
       child,
     ]);
