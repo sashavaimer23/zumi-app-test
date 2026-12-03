@@ -106,6 +106,90 @@ class _ImportSheetState extends State<_ImportSheet> {
     _parse(text);
   }
   String? _photoBusy;
+  String? _bulkStatus;
+
+  static String _base(String name) {
+    final n = name.trim().toLowerCase().split('/').last;
+    final dot = n.lastIndexOf('.');
+    return dot > 0 ? n.substring(0, dot) : n;
+  }
+
+  /// Все фото сразу: раскладываем по объявлениям по названиям файлов из колонки «photo»
+  /// (через запятую можно несколько). Если названий нет, а фото столько же, сколько объявлений, —
+  /// по одному по порядку строк.
+  Future<void> _addAllPhotos() async {
+    final saved = [for (final r in _result ?? const <ImportRowResult>[]) if (r.ok && r.id != null) r];
+    if (saved.isEmpty) return;
+    try {
+      final files = await ImagePicker().pickMultiImage(imageQuality: 75, maxWidth: 1280, maxHeight: 1280);
+      if (files.isEmpty || !mounted) return;
+      setState(() => _bulkStatus = 'Reading ${files.length} photos…');
+      final byName = <String, PickedPhoto>{};
+      final inOrder = <PickedPhoto>[];
+      for (final f in files) {
+        var bytes = await f.readAsBytes();
+        if (bytes.lengthInBytes > kMaxImageBytes) {
+          final smaller = await makeThumb(bytes, width: 1280, quality: 75);
+          if (smaller == null || smaller.lengthInBytes > kMaxImageBytes) continue;
+          bytes = smaller;
+        }
+        final ph = PickedPhoto(f.name, bytes);
+        byName[_base(f.name)] = ph;
+        inOrder.add(ph);
+      }
+      // какие фото к какому объявлению
+      final plan = <String, List<PickedPhoto>>{};
+      final used = <PickedPhoto>{};
+      for (final r in saved) {
+        final row = r.row - 1 >= 0 && r.row - 1 < _rows.length ? _rows[r.row - 1] : const <String, dynamic>{};
+        final names = (row['photo'] ?? '').toString().split(RegExp(r'[,;|\n]+')).map(_base).where((x) => x.isNotEmpty);
+        final list = [for (final n in names) if (byName[n] != null) byName[n]!];
+        if (list.isNotEmpty) {
+          plan[r.id!] = list.take(10).toList();
+          used.addAll(list);
+        }
+      }
+      if (plan.isEmpty && inOrder.length == saved.length) {
+        for (var i = 0; i < saved.length; i++) {
+          plan[saved[i].id!] = [inOrder[i]];
+          used.add(inOrder[i]);
+        }
+      }
+      if (plan.isEmpty) {
+        if (mounted) {
+          setState(() => _bulkStatus = null);
+          showSnack(
+              context,
+              'Could not match the photos. Put the file names in the "photo" column, '
+              'or choose exactly ${saved.length} photos in the same order as the rows.');
+        }
+        return;
+      }
+      var i = 0;
+      for (final e in plan.entries) {
+        i++;
+        if (!mounted) return;
+        setState(() {
+          _bulkStatus = 'Uploading $i of ${plan.length}…';
+          _photoBusy = e.key;
+        });
+        final n = await context.read<AppState>().repo.adminSetDraftPhotos(e.key, e.value);
+        if (mounted) setState(() => _photosDone[e.key] = n);
+      }
+      final left = inOrder.length - used.length;
+      if (mounted) {
+        setState(() => _bulkStatus = 'Photos added to ${plan.length} of ${saved.length} listings'
+            '${left > 0 ? ' · $left photos did not match any row' : ''}');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _bulkStatus = null);
+        showSnack(context, '$e');
+      }
+    } finally {
+      if (mounted) setState(() => _photoBusy = null);
+    }
+  }
 
   Future<void> _addPhotos(String id) async {
     try {
@@ -286,7 +370,22 @@ class _ImportSheetState extends State<_ImportSheet> {
               Text('Row ${r.row + 1}: ${_human(r.error)}', style: const TextStyle(fontSize: 13, color: Color(0xFFD64545))),
             if (ok > 0) ...[
               const SizedBox(height: 12),
-              const Text('Add photos to each draft (up to 10, the first one is the cover):',
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: Zc.orange, minimumSize: const Size.fromHeight(48)),
+                onPressed: _photoBusy != null ? null : _addAllPhotos,
+                icon: const Icon(ZI.photos, size: 18, color: Colors.white),
+                label: const Text('Add all photos at once'),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _bulkStatus ??
+                    'Select all photos together — they are sorted by the file names in the "photo" column. '
+                        'No names? Choose one photo per listing, in the same order as the rows.',
+                style: TextStyle(fontSize: 12.5, color: _bulkStatus != null ? Zc.green : Zc.grey, height: 1.35),
+              ),
+              const SizedBox(height: 10),
+              const Text('Or one listing at a time (up to 10 photos, the first one is the cover):',
                   style: TextStyle(fontSize: 13.5, color: Zc.grey)),
               const SizedBox(height: 6),
               for (final r in _result!.where((r) => r.ok && r.id != null))
