@@ -290,6 +290,11 @@ class SupabaseRepository implements Repository {
             if (role == 'agency' && (firmLicenceNo ?? '').trim().isNotEmpty) 'firm_licence_no': firmLicenceNo!.trim(),
           },
         );
+        // почта уже зарегистрирована: Supabase письмо НЕ отправляет и возвращает «пустого» пользователя
+        if (res.session == null && (res.user?.identities?.isEmpty ?? false)) {
+          throw AppException('This email already has a Zumi account. Sign in, or tap "Forgot password?".',
+              code: 'EMAIL_EXISTS');
+        }
         if (res.session == null) {
           throw AppException('Check your email to confirm the account, then sign in.', code: 'CONFIRM_EMAIL');
         }

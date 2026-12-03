@@ -122,6 +122,9 @@ class _AuthScreenState extends State<AuthScreen> {
         _showCheckEmail(_email.text.trim(), justSent: _signUp);
         return;
       }
+      if (e.code == 'EMAIL_EXISTS') {
+        setState(() => _signUp = false); // сразу переключаем на «Войти» — почта и пароль уже введены
+      }
       showSnack(context, e.message);
     } catch (e) {
       if (mounted) showSnack(context, '$e');
