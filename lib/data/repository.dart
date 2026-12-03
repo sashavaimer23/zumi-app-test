@@ -6,6 +6,8 @@ import '../models/models.dart';
 ///  - SupabaseRepository — настоящий сервер;
 ///  - DemoRepository — всё в памяти, чтобы приложение работало без сервера.
 abstract class Repository {
+  /// 047: нажали важную кнопку (считаем; без ожидания, ошибки не мешают человеку)
+  void trackClick(String kind, {String? target});
   // ---------- команда готовит объявления за агента (044) и «забрать профиль» (045) ----------
   Future<String> adminCreateDraft(DraftTarget t, ListingDraft d);
   Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows);

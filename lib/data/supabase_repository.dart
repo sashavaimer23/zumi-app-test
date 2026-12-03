@@ -1978,6 +1978,15 @@ class SupabaseRepository implements Repository {
       });
 
   @override
+  void trackClick(String kind, {String? target}) {
+    () async {
+      try {
+        await _db.rpc('track_click', params: {'p_kind': kind, 'p_target': target, 'p_device': await DeviceId.get()});
+      } catch (_) {/* счётчик не важнее действия человека */}
+    }();
+  }
+
+  @override
   Future<List<Property>> adminNewListings({int days = 14}) => _guard(() async {
         final List ids;
         try {

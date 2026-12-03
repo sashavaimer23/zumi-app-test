@@ -95,6 +95,7 @@ class Contact {
 
   /// WhatsApp агента со страницы агента — с теми же проверками и тем же лимитом
   static Future<void> agentWhatsapp(BuildContext context, PublicProfile pr) async {
+    context.read<AppState>().repo.trackClick('app_agent_whatsapp', target: pr.id);
     final key = 'agent:${pr.id}';
     if (_revealed[key] == null) {
       if (!await _ready(context, chatOnly: pr.contactMode == 'chat', hasPhone: pr.hasWhatsapp, ownerId: pr.id)) {
@@ -109,6 +110,7 @@ class Contact {
 
   /// «Show number»: окно с номером и кнопками Call / WhatsApp / Copy
   static Future<void> showNumber(BuildContext context, Property p) async {
+    context.read<AppState>().repo.trackClick('app_show_number', target: p.id);
     final n = await _number(context, p);
     if (n == null || !context.mounted) return;
     await showModalBottomSheet<void>(
@@ -171,11 +173,13 @@ class Contact {
   }
 
   static Future<void> call(BuildContext context, Property p) async {
+    context.read<AppState>().repo.trackClick('app_call', target: p.id);
     final n = await _number(context, p);
     if (n != null) await _dial(n);
   }
 
   static Future<void> whatsapp(BuildContext context, Property p) async {
+    context.read<AppState>().repo.trackClick('app_whatsapp', target: p.id);
     final n = await _number(context, p);
     if (n != null) await _wa(n, p);
   }
@@ -206,6 +210,7 @@ class Contact {
 
   static Future<void> message(BuildContext context, Property p) async {
     final app = context.read<AppState>();
+    app.repo.trackClick('app_chat', target: p.id);
     if (!app.signedIn) {
       final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
       if (ok != true || !context.mounted) return;

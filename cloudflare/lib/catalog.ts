@@ -6,6 +6,7 @@ export type Catalog = {
   id: string; slug: string; role: string; name: string; agency_name: string | null; agency_id: string | null;
   avatar_url: string | null; bio: string | null; areas: string | null; licensed: boolean; phone_checked: boolean;
   since: string | null; contact: string | null;
+  has_contact?: boolean; // 047: номер в страницу не кладём — только «есть ли кнопки»
 };
 
 export type Item = Listing & { amenities: string[] | null; advance_months: number | null };
@@ -160,13 +161,22 @@ ${specs(p) ? `<div class="mut">${esc(specs(p))}</div>` : ""}${p.area_name ? `<di
 ${tags.length ? `<div class="tags">${tags.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}</div></a>`;
 }
 
-export function contactBar(c: Catalog | null, text: string, appUrl?: string) {
+/** Нижняя панель связи.
+ *  direct = страница агента или объявление, открытое по его ссылке: кнопки WhatsApp / Call.
+ *  Номера в странице нет — кнопка ведёт на /go/a/<адрес>, номер выдаётся по нажатию (и нажатие считается).
+ *  Иначе — «Contact … on Zumi» (в приложении номер виден после регистрации). */
+export function contactBar(c: Catalog | null, text: string, appUrl?: string, opts?: { direct?: boolean; listing?: string }) {
   const app = appUrl ?? (c ? `${SITE}/?agent=${c.id}` : SITE);
-  if (!c) return `<div class="cta"><div class="wrap"><a class="app" href="${esc(app)}">Contact on Zumi</a></div></div>`;
+  const appLink = opts?.listing ? `/go/l/${opts.listing}` : app;
+  const label = c?.role === "agent" ? "Contact the agent on Zumi" : "Contact on Zumi";
+  const appBar = `<div class="cta"><div class="wrap"><a class="app" rel="nofollow" href="${esc(appLink)}">${label}</a></div></div>`;
+  if (!c) return appBar;
   if (isDemo(c)) return `<div class="cta"><div class="wrap"><a class="app" href="/agents">Example — make your own free catalogue</a></div></div>`;
-  return c.contact
-    ? `<div class="cta"><div class="wrap"><a class="wa" href="${esc(wa(c.contact, text))}">WhatsApp</a><a class="call" href="tel:+${esc(c.contact)}">Call</a></div></div>`
-    : `<div class="cta"><div class="wrap"><a class="app" href="${esc(app)}">Contact on Zumi</a></div></div>`;
+  if (!opts?.direct || !c.slug || !(c.has_contact || c.contact)) return appBar;
+  const q = (to: string) => `/go/a/${encodeURIComponent(c.slug)}?to=${to}${opts?.listing ? `&l=${opts.listing}` : ""}` +
+    (to === "wa" ? `&t=${encodeURIComponent(text)}` : "");
+  return `<div class="cta"><div class="wrap"><a class="wa" rel="nofollow" href="${esc(q("wa"))}">WhatsApp</a>` +
+    `<a class="call" rel="nofollow" href="${esc(q("call"))}">Call</a></div></div>`;
 }
 
 export const shareScript = (url: string, title: string) => `<script>

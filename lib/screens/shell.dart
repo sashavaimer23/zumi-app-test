@@ -51,6 +51,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
   Key _postKey = UniqueKey();
 
   void go(int i) {
+    if (i == 2 && _index != 2) context.read<AppState>().repo.trackClick('app_post_start'); // 047
     setState(() => _index = i);
     if (i == 0) _scheduleTour(const Duration(milliseconds: 700));
   }

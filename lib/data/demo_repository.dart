@@ -16,6 +16,8 @@ import 'repository.dart';
 /// открыть и показать ещё до подключения Supabase.
 class DemoRepository implements Repository {
   @override
+  void trackClick(String kind, {String? target}) {}
+  @override
   Future<String> adminCreateDraft(DraftTarget t, ListingDraft d) async => throw AppException('Not available in demo');
   @override
   Future<List<ImportRowResult>> adminImportDrafts(DraftTarget t, List<Map<String, dynamic>> rows) async => const [];

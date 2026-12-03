@@ -45,11 +45,14 @@ class _PropertyScreenState extends State<PropertyScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => context.read<AppState>().markViewed(p.id));
   }
 
-  void _share() => showShareSheet(
+  void _share() {
+    context.read<AppState>().repo.trackClick('app_share_listing', target: p.id);
+    showShareSheet(
         context,
         text: p.shareText(null),
         link: AppConfig.siteUrl == null || p.isDemo ? null : '${AppConfig.siteUrl}/l/${p.id}',
       );
+  }
 
   /// Страница автора: у агента — каталог и отзывы, у собственника — коротко
   String? _profileId;

@@ -71,7 +71,7 @@ document.querySelectorAll('.types button').forEach(function(b,i,all){b.onclick=f
 
   return shell({
     title, description: description || "Property catalogue on Zumi", url, image, body,
-    bar: contactBar(c, `Hi ${first}, I saw your property catalogue on Zumi (${url}). `),
+    bar: contactBar(c, `Hi ${first}, I saw your property catalogue on Zumi (${url}). `, undefined, { direct: true }),
   });
 };
 

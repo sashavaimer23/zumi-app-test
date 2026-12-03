@@ -51,6 +51,7 @@ class _CatalogCardState extends State<CatalogCard> {
 
   void _share() {
     final u = widget.user;
+    context.read<AppState>().repo.trackClick('app_share_catalog', target: u.id);
     final n = widget.listings.where((p) => p.status == 'active').length;
     final who = (u.fullName ?? '').trim().isEmpty ? 'My' : '${u.fullName!.trim()}${(u.agencyName ?? '').isEmpty ? '' : ' · ${u.agencyName}'} —';
     showShareSheet(context, text: '$who property catalogue on Zumi ($n ${n == 1 ? 'property' : 'properties'})', link: _link);

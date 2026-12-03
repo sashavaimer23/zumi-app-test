@@ -692,8 +692,13 @@ select zt.err('catalog: bad address refused', 'BAD_SLUG', $$select public.set_my
 select zt.ok('catalog: own address saved', public.set_my_catalog('Lusaka-Homes', 'Homes in Lusaka', 'Ibex Hill, Woodlands', true) = 'lusaka-homes');
 reset role;
 set role anon;
-select zt.ok('catalog page: public, number shown for agent with checked phone',
-  (select (public.catalog_page('john-banda')->>'contact') = '260965550101'));
+select zt.ok('047: catalog page has WhatsApp/Call buttons, but the number is not in the page',
+  (select (public.catalog_page('john-banda')->>'contact') is null and (public.catalog_page('john-banda')->>'has_contact')::boolean));
+select zt.ok('047: the number comes only on tap', public.catalog_go('john-banda', 'wa', null, '1.2.3.4') = '260965550101');
+select zt.ok('047: no number when phone not checked', public.catalog_go('lusaka-homes', 'wa', null, '1.2.3.4') is null);
+select public.catalog_go('john-banda', 'call', null, '9.9.9.9') from generate_series(1, 30);
+select zt.err('047: one address cannot collect numbers in bulk', 'TOO_MANY',
+  $q$select public.catalog_go('john-banda', 'call', null, '9.9.9.9')$q$);
 select zt.ok('catalog page: no number when phone not checked',
   (select (public.catalog_page('lusaka-homes')->>'contact') is null and public.catalog_page('lusaka-homes')->>'areas' = 'Ibex Hill, Woodlands'));
 select public.catalog_seen('john-banda'); select public.catalog_seen('john-banda');
@@ -705,7 +710,9 @@ select zt.ok('anon cannot read slug column directly', not has_column_privilege('
 
 -- ---------- 039: карточка автора для лёгкой страницы ----------
 set role anon;
-select zt.ok('owner card: agent with catalogue shows number', (select public.owner_card('a0000000-0000-0000-0000-0000000000d1')->>'contact') = '260965550101');
+select zt.ok('047: owner card says there are buttons, without the number',
+  (select (public.owner_card('a0000000-0000-0000-0000-0000000000d1')->>'has_contact')::boolean
+      and public.owner_card('a0000000-0000-0000-0000-0000000000d1')->>'contact' is null));
 select zt.ok('owner card: owner number never shown', (select public.owner_card('a0000000-0000-0000-0000-0000000000d3')->>'contact') is null);
 reset role;
 update profiles set slug = null where id = 'a0000000-0000-0000-0000-0000000000d1';
@@ -1041,6 +1048,29 @@ values ('b0000000-0000-0000-0000-000000000462', auth.uid(),'Waiting flat','rent'
 select zt.ok('046: switch back on — new accounts wait for review again',
   (select status = 'pending' from properties where id = 'b0000000-0000-0000-0000-000000000462'));
 reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+
+-- ---------- 047: нажатия на важные кнопки ----------
+reset role;
+select zt.ok('047: taps on the agent page are counted',
+  (select sum(n) = 1 from click_stats where kind = 'web_agent_wa' and target = 'a0000000-0000-0000-0000-0000000000d1')
+  and (select sum(n) = 30 from click_stats where kind = 'web_agent_call' and target = 'a0000000-0000-0000-0000-0000000000d1'));
+set role anon;
+select public.track_click('app_post_start', null, 'dev-1');
+select public.track_click('app_post_start', null, 'dev-1');
+select public.track_click('app_post_start', null, 'dev-2');
+select public.track_click('not_a_button', null, 'dev-2');
+reset role;
+select zt.ok('047: app taps counted — clicks and different people',
+  (select n = 3 and people = 2 from click_stats where kind = 'app_post_start' and day = current_date));
+select zt.ok('047: unknown buttons are ignored', not exists (select 1 from click_stats where kind = 'not_a_button'));
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+select zt.ok('047: the team sees the report',
+  (select clicks = 3 from public.click_report(30) where button = 'App · Post a listing (opened)'));
+select zt.ok('047: report is only for the team (or the SQL Editor)',
+  position('is_admin()' in pg_get_functiondef('public.click_report(int)'::regprocedure)) > 0
+  and not has_function_privilege('anon', 'public.click_report(int)', 'execute'));
 select set_config('request.jwt.claim.sub', '', false);
 
 select zt.ok('ALL CHECKS PASSED', true);

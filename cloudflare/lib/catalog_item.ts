@@ -89,6 +89,7 @@ ${p.area_name ? `<a href="/${deal}/${slugify(p.area_name)}">Homes to ${deal} in 
       itemOffered: { "@type": p.property_type === "land" ? "Place" : "Accommodation", name: h,
         address: { "@type": "PostalAddress", addressLocality: p.area_name ?? undefined, addressRegion: p.city ?? undefined, addressCountry: "ZM" } },
     },
-    bar: contactBar(c, `Hi ${first}, I'm interested in "${p.title}" (${priceLine(p)}) on Zumi: ${url}`, app),
+    bar: contactBar(c, `Hi ${first}, I'm interested in "${p.title}" (${priceLine(p)}) on Zumi: ${url}`, app,
+      { direct: fromCatalog, listing: id }),
   });
 }
