@@ -44,6 +44,7 @@ class AppState extends ChangeNotifier {
     final waNum = (wa == null || wa.isEmpty) ? null : wa;
     final sms = (f['sms_verify'] as String?)?.trim();
     final smsNum = (sms == null || sms.isEmpty) ? null : sms;
+    final otpTest = f['otp_test'] is bool ? f['otp_test'] as bool : true;
     final billing = (f['billing'] as bool?) ?? false;
     final rooms = (f['rooms'] as bool?) ?? false;
     final personalize = (f['personalize'] as bool?) ?? false;
@@ -59,7 +60,7 @@ class AppState extends ChangeNotifier {
         .toList();
     Features.chatStopWords = words;
     if (promo == Features.promotion && ads == Features.ads && waNum == Features.waVerifyNumber &&
-        smsNum == Features.smsVerifyNumber &&
+        smsNum == Features.smsVerifyNumber && otpTest == Features.otpTest &&
         billing == Features.billing && rooms == Features.rooms) {
       return;
     }
@@ -69,6 +70,7 @@ class AppState extends ChangeNotifier {
     Features.ads = ads;
     Features.waVerifyNumber = waNum;
     Features.smsVerifyNumber = smsNum;
+    Features.otpTest = otpTest;
     notifyListeners();
   }
 

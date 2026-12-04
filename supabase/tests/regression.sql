@@ -1185,6 +1185,7 @@ select zt.ok('050: unknown number → "no account"',
 create temp table t50s as select public.start_phone_login('sms') as j;
 select zt.ok('050: sign-in by SMS is off by default (sender can be faked)',
   public.confirm_sms_code('Zumi sign-in code ' || (select j->>'code' from t50s), '0971110000') = 'sms_off');
+select zt.ok('050: the app knows whether the test code is on', (public.app_flags()->>'otp_test') is not null);
 select zt.ok('050: team gets an email when the SMS phone is silent',
   position('sms_silent' in pg_get_functiondef('public.email_due(int)'::regprocedure)) > 0);
 select set_config('request.jwt.claim.sub', '', false);

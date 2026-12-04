@@ -359,7 +359,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
                     textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Zc.grey)),
               ],
               // SMS ещё не подключено — пока включён тестовый режим, работает код 123456
-              if (!_smsOn && !widget.whatsappOnly) ...[
+              if (!_smsOn && !widget.whatsappOnly && Features.otpTest) ...[
                 const SizedBox(height: 14),
                 orRow,
                 const SizedBox(height: 14),

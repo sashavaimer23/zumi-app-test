@@ -218,6 +218,21 @@ end $$;
 revoke execute on function public.phone_login_take(text, text) from public, anon, authenticated;
 grant execute on function public.phone_login_take(text, text) to service_role;
 
+-- ---------- 5. приложение знает, включён ли тестовый код 123456 (кнопка «код по SMS» только в тестовом режиме) ----------
+do $mig$
+declare v_src text;
+begin
+  select pg_get_functiondef('public.app_flags()'::regprocedure) into v_src;
+  if position('otp_test' in v_src) > 0 then return; end if;
+  v_src := replace(v_src, '''sms_verify'', public._sms_verify_number())',
+    '''sms_verify'', public._sms_verify_number(), ''otp_test'', coalesce((select value from app_settings where key = ''otp_test_mode''), ''true'') = ''true'')');
+  if position('otp_test' in v_src) = 0 then
+    raise notice 'app_flags: layout changed — test button stays as before';
+    return;
+  end if;
+  execute v_src;
+end $mig$;
+
 -- ---------- 4. письмо команде: SMS выбирают, а телефон Zumi молчит ----------
 do $mig$
 declare v_src text;
