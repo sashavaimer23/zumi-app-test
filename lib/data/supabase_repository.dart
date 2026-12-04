@@ -142,6 +142,10 @@ class SupabaseRepository implements Repository {
       if (e.message.contains('CHAT_ONLY')) {
         throw AppException('This author prefers chat — send a message instead', code: 'CHAT_ONLY');
       }
+      if (e.message.contains('PHONE_FOR_MORE')) {
+        throw AppException('You have seen 3 numbers today. Confirm your phone to see up to 15 a day.',
+            code: 'PHONE_FOR_MORE');
+      }
       if (e.message.contains('REVEAL_LIMIT')) {
         throw AppException('You have seen 15 numbers today. Please use chat or try again tomorrow.', code: 'LIMIT');
       }

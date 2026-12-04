@@ -1109,4 +1109,37 @@ select zt.err('048: a number confirmed by incoming SMS cannot take a profile', '
 update app_settings set value = '' where key = 'sms_verify_number';
 select set_config('request.jwt.claim.sub', '', false);
 
+
+-- ---------- 049: номера — 3 в день с почтой, 15 с телефоном ----------
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data) values
+ ('a0000000-0000-0000-0000-00000000c491', 'seek49@x.zm', now(), '{"full_name":"Seeker 49","role":"owner","terms_accepted":true}'),
+ ('a0000000-0000-0000-0000-00000000c492', 'nomail49@x.zm', null, '{"full_name":"No Mail","role":"owner","terms_accepted":true}');
+update app_settings set value = 'false' where key = 'premoderation';
+insert into properties(id,owner_id,title,deal_type,property_type,price,location,status,area_id,contact_phone)
+select ('b0000000-0000-0000-0000-00000000049' || g)::uuid, 'a0000000-0000-0000-0000-000000000002', 'Number test ' || g,
+       'rent','house',5000 + g,'SRID=4326;POINT(28.3 -15.4)','active',(select min(id) from areas), '+26097111000' || g
+  from generate_series(1, 4) g;
+update app_settings set value = 'true' where key = 'premoderation';
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c491', false);
+select zt.ok('049: with a confirmed email you see numbers without confirming the phone',
+  public.reveal_phone('b0000000-0000-0000-0000-000000000491') = '+260971110001');
+select public.reveal_phone('b0000000-0000-0000-0000-000000000492');
+select public.reveal_phone('b0000000-0000-0000-0000-000000000493');
+select zt.ok('049: the same number again does not count twice', public.reveal_phone('b0000000-0000-0000-0000-000000000491') = '+260971110001');
+select zt.err('049: the 4th number a day asks to confirm the phone', 'PHONE_FOR_MORE',
+  $q$select public.reveal_phone('b0000000-0000-0000-0000-000000000494')$q$);
+reset role;
+update profiles set phone = '+260965550491', phone_verified_at = now(), phone_verify_channel = 'whatsapp'
+ where id = 'a0000000-0000-0000-0000-00000000c491';
+set role authenticated;
+select zt.ok('049: after confirming the phone — more numbers (up to 15)', public.reveal_phone('b0000000-0000-0000-0000-000000000494') = '+260971110004');
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c492', false);
+select zt.err('049: email not confirmed — no numbers', 'PHONE_NOT_VERIFIED',
+  $q$select public.reveal_phone('b0000000-0000-0000-0000-000000000491')$q$);
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
 select zt.ok('ALL CHECKS PASSED', true);

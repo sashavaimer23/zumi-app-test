@@ -43,31 +43,12 @@ class Contact {
       );
       if (ok != true || !context.mounted) return false;
     }
-    if (!(app.user?.phoneVerified ?? false) && app.user?.id != ownerId) {
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Confirm your phone first'),
-          content: const Text(
-            'To protect agents and owners from spam, phone numbers are shown only to people with a confirmed '
-            'phone. It takes a minute — we send a code by WhatsApp or SMS.',
-            style: TextStyle(height: 1.4),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm phone')),
-          ],
-        ),
-      );
-      if (go != true || !context.mounted) return false;
-      final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const PhoneVerifyScreen()));
-      if (ok != true || !context.mounted) return false;
-    }
     return true;
   }
 
   /// Спросить номер у сервера (ошибки — понятным сообщением)
-  static Future<String?> _ask(BuildContext context, String key, Future<String> Function() fetch) async {
+  static Future<String?> _ask(BuildContext context, String key, Future<String> Function() fetch,
+      {bool retried = false}) async {
     final cached = _revealed[key];
     if (cached != null) return cached;
     try {
@@ -76,6 +57,32 @@ class Contact {
       _revealed[key] = n;
       return n;
     } on AppException catch (e) {
+      // 049: 3 номера в день — с почтой; больше (до 15) — с подтверждённым телефоном
+      if (!retried && context.mounted && (e.code == 'PHONE_FOR_MORE' || e.code == 'PHONE_NOT_VERIFIED')) {
+        final more = e.code == 'PHONE_FOR_MORE';
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(more ? 'See more numbers' : 'Confirm your phone first'),
+            content: Text(
+              more
+                  ? 'You have seen 3 numbers today. Confirm your phone once to see up to 15 numbers a day — '
+                      'it takes a minute with WhatsApp or SMS. You can also write to the author in chat.'
+                  : 'To protect agents and owners from spam, phone numbers are shown only to people with a '
+                      'confirmed phone. It takes a minute with WhatsApp or SMS.',
+              style: const TextStyle(height: 1.4),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm phone')),
+            ],
+          ),
+        );
+        if (go != true || !context.mounted) return null;
+        final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const PhoneVerifyScreen()));
+        if (ok != true || !context.mounted) return null;
+        return _ask(context, key, fetch, retried: true);
+      }
       if (context.mounted) showSnack(context, e.message);
       return null;
     } catch (e) {

@@ -319,7 +319,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
             Text(
               code == null
                   ? 'You do this only once — send us one message and your number is confirmed by itself. '
-                      'You need it to publish a listing and to see phone numbers in listings.'
+                      'You need it to publish a listing and to see more than 3 phone numbers a day.'
                   : '${sms ? 'Messages' : 'WhatsApp'} opened with a ready message to Zumi. Send it, then come back here — '
                       'your number is confirmed by itself.',
               style: const TextStyle(color: Zc.grey, fontSize: 15, height: 1.4),
