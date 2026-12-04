@@ -1228,6 +1228,7 @@ select zt.err('051: the same link cannot be used again', 'INVITE_NOT_FOUND',
   format('select public.claim_signup_check(%L, %L, %L)', (select j->>'token' from t51i), (select j->>'code' from t51c), (select j->>'secret' from t51c)));
 -- почта: письмо от Zumi → ссылка → «Email confirmed»
 create temp table t51e as select public.email_check_new('a0000000-0000-0000-0000-00000000c511') as j;
+grant select on t51e to anon;
 set role anon;
 select zt.ok('051: wrong link does not confirm', public.confirm_email_check('nope') = 'invalid');
 select zt.ok('051: the link from the email confirms it', public.confirm_email_check((select j->>'token' from t51e)) = 'ok');
