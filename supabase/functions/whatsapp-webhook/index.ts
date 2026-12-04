@@ -24,6 +24,8 @@ const REPLIES: Record<string, string> = {
   expired: "This code is not valid or has expired. Open Zumi and tap the button again to get a new code.",
   // 050: вход без пароля
   login_ok: "✅ You are signed in to Zumi. Go back to the app.",
+  claim_ok: "✅ Your number is confirmed. Go back to Zumi to finish — your profile is almost ready.",
+  sms_off: "Please send this code in WhatsApp.",
   no_account:
     "No Zumi account has this number confirmed yet. Sign in with your email, or create an account — " +
     "then confirm your number in Profile.",

@@ -215,7 +215,16 @@ abstract class Repository {
   /// 050: чем закончилось подтверждение: waiting | ok | taken | expired
   Future<String> phoneCodeStatus(String code);
   /// 050: вход без пароля — человек отправляет код со своего номера (WhatsApp)
-  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via);
+  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via,
+      {String purpose = 'login'});
+  /// 051: «забрать профиль» одним шагом — почта + WhatsApp с номера из приглашения; вход сразу
+  Future<int> claimSignup({required String token, required String code, required String secret,
+      required String email, required String fullName});
+  /// 051: почта на подтверждении (карточка в профиле)
+  Future<({bool pending, String? email})> myEmailCheck();
+  Future<String> sendEmailCheck();
+  /// ok | expired | invalid
+  Future<String> confirmEmailCheck(String token);
   /// waiting | ok | no_account | sms_off | expired
   Future<String> phoneLoginStatus(String code, String secret);
   /// войти (после «ok»)

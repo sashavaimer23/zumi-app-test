@@ -1190,4 +1190,51 @@ select zt.ok('050: team gets an email when the SMS phone is silent',
   position('sms_silent' in pg_get_functiondef('public.email_due(int)'::regprocedure)) > 0);
 select set_config('request.jwt.claim.sub', '', false);
 
+
+-- ---------- 051: «забрать профиль» через WhatsApp, почта потом ----------
+reset role;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000004', false);
+create temp table t51i as select public.admin_create_invite('Claim Agent', 'Claim Homes', '+260977000511') as j;
+create temp table t51x as select public.admin_create_invite('Other Agent', null, '+260977000512') as j;
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+create temp table t51c as select public.start_phone_login('whatsapp', 'claim') as j;
+create temp table t51d as select public.start_phone_login('whatsapp', 'claim') as j;
+reset role;
+select zt.ok('051: WhatsApp from the invite number is accepted for taking the profile',
+  public.confirm_whatsapp_code('Zumi code ' || (select j->>'code' from t51c), '260977000511') = 'claim_ok');
+select zt.ok('051: the browser sees the number confirmed',
+  public.phone_login_status((select j->>'code' from t51c), (select j->>'secret' from t51c)) = 'phone_ok');
+select zt.ok('051: check passes for the right invite and number',
+  (public.claim_signup_check((select j->>'token' from t51i), (select j->>'code' from t51c), (select j->>'secret' from t51c))->>'phone') = '+260977000511');
+select public.confirm_whatsapp_code('Zumi code ' || (select j->>'code' from t51d), '260977000999');
+select zt.err('051: another number cannot take this profile', 'PHONE_MISMATCH',
+  format('select public.claim_signup_check(%L, %L, %L)', (select j->>'token' from t51i), (select j->>'code' from t51d), (select j->>'secret' from t51d)));
+select zt.ok('051: only the server function may check and take',
+  not has_function_privilege('anon', 'public.claim_signup_check(text,text,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.claim_profile_as(uuid,text,text,text,boolean)', 'execute'));
+-- функция claim-signup создаёт аккаунт с почтой (без письма) и забирает профиль
+insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data) values
+ ('a0000000-0000-0000-0000-00000000c511', 'claim51@x.zm', now(), '{"full_name":"Claim Agent","role":"agent","terms_accepted":true}');
+select zt.ok('051: profile taken in one go',
+  public.claim_profile_as('a0000000-0000-0000-0000-00000000c511', (select j->>'token' from t51i), '+260977000511',
+                          (select j->>'code' from t51c), true) >= 0);
+select zt.ok('051: number confirmed via WhatsApp, email to confirm later',
+  (select phone_verified_at is not null and phone_verify_channel = 'whatsapp' and role = 'agent' and email_check_pending
+     from profiles where id = 'a0000000-0000-0000-0000-00000000c511'));
+select zt.ok('051: the invite is used up', (select claimed_at is not null and token_hash is null from agent_invites
+  where claimed_by = 'a0000000-0000-0000-0000-00000000c511'));
+select zt.err('051: the same link cannot be used again', 'INVITE_NOT_FOUND',
+  format('select public.claim_signup_check(%L, %L, %L)', (select j->>'token' from t51i), (select j->>'code' from t51c), (select j->>'secret' from t51c)));
+-- почта: письмо от Zumi → ссылка → «Email confirmed»
+create temp table t51e as select public.email_check_new('a0000000-0000-0000-0000-00000000c511') as j;
+set role anon;
+select zt.ok('051: wrong link does not confirm', public.confirm_email_check('nope') = 'invalid');
+select zt.ok('051: the link from the email confirms it', public.confirm_email_check((select j->>'token' from t51e)) = 'ok');
+reset role;
+select zt.ok('051: email confirmed — alerts can go out now',
+  (select not email_check_pending and email_checked_at is not null from profiles where id = 'a0000000-0000-0000-0000-00000000c511'));
+select zt.ok('051: unconfirmed emails get no alerts',
+  position('email_check_pending' in pg_get_functiondef('public.email_due(int)'::regprocedure)) > 0);
+
 select zt.ok('ALL CHECKS PASSED', true);

@@ -198,6 +198,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         onGuide: () => showProfileGuide(context,
                             prepared: preparedList.length, onShowListings: _scrollToPrepared),
                       ),
+                    // 051: почта ещё не подтверждена (аккаунт создан через «забрать профиль»)
+                    const _EmailCheckCard(),
                     // агент: своя страница-витрина с каталогом и отзывами
                     if (user.isAgent) ...[
                       // первый вход агента: где что лежит
@@ -965,6 +967,87 @@ Future<bool> publishPreparedListing(BuildContext context, Property p, {bool quie
 }
 
 /// «Your listings are ready — review and publish»
+/// 051: «Confirm your email» — письмо от Zumi → ссылка → страница «Email confirmed»
+class _EmailCheckCard extends StatefulWidget {
+  const _EmailCheckCard();
+
+  @override
+  State<_EmailCheckCard> createState() => _EmailCheckCardState();
+}
+
+class _EmailCheckCardState extends State<_EmailCheckCard> {
+  late Future<({bool pending, String? email})> _f = context.read<AppState>().repo.myEmailCheck();
+  bool _sending = false;
+  String? _sentTo;
+
+  Future<void> _send() async {
+    setState(() => _sending = true);
+    try {
+      final to = await context.read<AppState>().repo.sendEmailCheck();
+      if (mounted) setState(() => _sentTo = to);
+    } on AppException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    } catch (e) {
+      if (mounted) showSnack(context, '$e');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<({bool pending, String? email})>(
+      future: _f,
+      builder: (context, snap) {
+        final d = snap.data;
+        if (d == null || !d.pending) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          decoration: BoxDecoration(
+            color: Zc.orangeSoft,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(ZI.envelope, color: Zc.orange, size: 22),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text('Confirm your email',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Zc.green)),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(
+              _sentTo != null
+                  ? 'We sent a link to $_sentTo. Open the email and tap "Confirm my email". '
+                      'No email? Check Spam, or send it again.'
+                  : 'So we can email you about new messages from clients: ${d.email ?? ''}. One tap in the email.',
+              style: const TextStyle(fontSize: 14, height: 1.4),
+            ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 10, runSpacing: 6, children: [
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Zc.orange,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: _sending ? null : _send,
+                child: Text(_sending ? 'Sending…' : (_sentTo != null ? 'Send again' : 'Send confirmation link')),
+              ),
+              if (_sentTo != null)
+                TextButton(
+                  onPressed: () => setState(() => _f = context.read<AppState>().repo.myEmailCheck()),
+                  child: const Text("I've confirmed it", style: TextStyle(color: Zc.green)),
+                ),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
+}
+
 /// Плашка сверху профиля, пока есть подготовленные командой объявления
 class _PreparedWelcome extends StatelessWidget {
   const _PreparedWelcome({required this.name, required this.count, required this.onShow, required this.onGuide});

@@ -18,6 +18,7 @@ import '../widgets/zicons.dart';
 import 'lazy_screens.dart';
 import 'lazy_map.dart';
 import 'claim_profile_screen.dart';
+import 'email_confirmed_screen.dart';
 import 'chats_screen.dart';
 import 'home_screen.dart';
 import 'post/post_wizard.dart';
@@ -140,6 +141,12 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     final open = q['open']; // из писем: chats | listings | support
     final alerts = q['email_alerts']; // ссылка Unsubscribe из письма
     try {
+      // 051: ссылка из письма «Confirm your email» (наша) или из письма регистрации (Supabase)
+      if (q['verify_email'] != null || q['email_confirmed'] != null) {
+        final t = q['verify_email'];
+        Navigator.push(context, MaterialPageRoute(builder: (_) => EmailConfirmedScreen(token: t)));
+        return;
+      }
       if (q['join'] != null) {
         await showJoinAgency(context, q['join']!);
         return;

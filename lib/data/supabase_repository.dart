@@ -280,8 +280,10 @@ class SupabaseRepository implements Repository {
         final res = await _db.auth.signUp(
           email: email,
           password: password,
-          // на сайте ссылка из письма ведёт обратно на эту же страницу (с путём /zumi-app-test/)
-          emailRedirectTo: kIsWeb ? Uri.base.replace(query: '', fragment: '').toString().replaceAll(RegExp(r'[?#]+$'), '') : null,
+          // на сайте ссылка из письма ведёт обратно на сайт — на страницу «Email confirmed» (051)
+          emailRedirectTo: kIsWeb
+              ? '${Uri.base.replace(query: '', fragment: '').toString().replaceAll(RegExp(r'[?#]+$'), '')}?email_confirmed=1'
+              : null,
           data: {
             'full_name': fullName,
             'phone': phone,
@@ -1150,9 +1152,11 @@ class SupabaseRepository implements Repository {
       (await _db.rpc('phone_code_status', params: {'p_code': code}))?.toString() ?? 'waiting';
 
   @override
-  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via) =>
+  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via,
+          {String purpose = 'login'}) =>
       _guard(() async {
-        final r = Map<String, dynamic>.from(await _db.rpc('start_phone_login', params: {'p_via': via}) as Map);
+        final r = Map<String, dynamic>.from(await _db.rpc('start_phone_login',
+            params: {'p_via': via, if (purpose != 'login') 'p_purpose': purpose}) as Map);
         return (
           code: r['code'] as String,
           secret: r['secret'] as String,
@@ -1160,6 +1164,73 @@ class SupabaseRepository implements Repository {
           smsNumber: r['sms_number'] as String?,
         );
       });
+
+  @override
+  Future<int> claimSignup({required String token, required String code, required String secret,
+          required String email, required String fullName}) =>
+      _guard(() async {
+        Map<String, dynamic> data = const {};
+        try {
+          final res = await _db.functions.invoke('claim-signup',
+              body: {'token': token, 'code': code, 'secret': secret, 'email': email, 'full_name': fullName});
+          if (res.data is Map) data = Map<String, dynamic>.from(res.data as Map);
+        } on FunctionException catch (e) {
+          if (e.details is Map) data = Map<String, dynamic>.from(e.details as Map);
+        }
+        final err = data['error'] as String?;
+        if (err != null) {
+          throw AppException(
+              switch (err) {
+                'email_exists' => 'This email already has a Zumi account. Sign in with it below, '
+                    'then open your invite link again.',
+                'bad_email' => 'Please enter a valid email address.',
+                'PHONE_MISMATCH' => 'The message came from a different number than the one in your invite. '
+                    'Send it from the invite number.',
+                'PHONE_TAKEN' => 'This number is already confirmed on another Zumi account.',
+                'CODE_EXPIRED' => 'The code expired. Tap the button again.',
+                'INVITE_EXPIRED' => 'This invite has expired. Ask the Zumi team for a new link.',
+                'INVITE_NOT_FOUND' => 'This invite link is not valid or was already used.',
+                _ => 'Something went wrong. Please try again.',
+              },
+              code: err);
+        }
+        final hash = data['token_hash'] as String?;
+        if (hash != null) await _db.auth.verifyOTP(type: OtpType.magiclink, tokenHash: hash);
+        return (data['drafts'] as num?)?.toInt() ?? 0;
+      });
+
+  @override
+  Future<({bool pending, String? email})> myEmailCheck() async {
+    try {
+      final r = Map<String, dynamic>.from(await _db.rpc('my_email_check') as Map);
+      return (pending: r['pending'] == true, email: r['email'] as String?);
+    } catch (_) {
+      return (pending: false, email: null); // база ещё без 051
+    }
+  }
+
+  @override
+  Future<String> sendEmailCheck() => _guard(() async {
+        try {
+          final res = await _db.functions.invoke('email-verify');
+          final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
+          return (data['email'] as String?) ?? '';
+        } on FunctionException catch (e) {
+          final d = e.details is Map ? Map<String, dynamic>.from(e.details as Map) : const <String, dynamic>{};
+          throw AppException(d['error'] == 'too_many'
+              ? 'We already sent a few links. Please check your inbox (and spam) or try again in an hour.'
+              : 'Could not send the email. Please try again later.');
+        }
+      });
+
+  @override
+  Future<String> confirmEmailCheck(String token) async {
+    try {
+      return (await _db.rpc('confirm_email_check', params: {'p_token': token}))?.toString() ?? 'invalid';
+    } catch (_) {
+      return 'invalid';
+    }
+  }
 
   @override
   Future<String> phoneLoginStatus(String code, String secret) async =>
