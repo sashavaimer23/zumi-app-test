@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -48,6 +49,8 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
       (Features.waVerifyNumber != null || _smsOn) && !context.read<AppState>().repo.isDemo && !_useCode;
   String _via = 'whatsapp'; // куда человек отправляет код сейчас: whatsapp | sms
   String? _smsNumber;
+  DateTime? _startedAt;
+  String? _problem; // 050: taken | expired — показать понятно, а не ждать бесконечно
   /// «Нет WhatsApp» → код (работает, пока включён тестовый режим кодов 123456;
   /// когда он выключен, сервер настоящие SMS не шлёт — тогда возвращаем к WhatsApp)
   bool _useCode = false;
@@ -172,10 +175,12 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
   Future<void> _start(String via) async {
     setState(() => _loading = true);
     try {
-      final r = await context.read<AppState>().repo.startPhoneCode();
+      final r = await context.read<AppState>().repo.startPhoneCode(via: via);
       if (!mounted) return;
       setState(() {
         _via = via;
+        _startedAt = DateTime.now();
+        _problem = null;
         _waCode = r.code;
         _waNumber = r.waNumber;
         _smsNumber = r.smsNumber;
@@ -214,11 +219,27 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
       return;
     }
     _checking = true;
-    if (manual) setState(() {});
+    setState(() {}); // обновить «ждём…» и подсказку через 45 секунд
     final state = context.read<AppState>();
-    try {
-      await state.repo.refreshUser();
-    } catch (_) {/* попробуем ещё раз */}
+    // 050: сервер говорит, чем закончилось; без 050 — просто перечитываем профиль
+    String? status;
+    final code = _waCode;
+    if (code != null) {
+      try {
+        status = await state.repo.phoneCodeStatus(code);
+      } catch (_) {/* старая база — по-старому */}
+    }
+    if (status == 'taken' || (status == 'expired' && !manual && _waCode != null)) {
+      _checking = false;
+      _waPoll?.cancel();
+      if (mounted) setState(() => _problem = status);
+      return;
+    }
+    if (status == null || status == 'ok' || manual) {
+      try {
+        await state.repo.refreshUser();
+      } catch (_) {/* попробуем ещё раз */}
+    }
     _checking = false;
     if (!mounted) return;
     final u = state.user;
@@ -360,11 +381,69 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
                     color: Zc.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Zc.lightGrey)),
                 child: Column(children: [
                   step('1', 'Tap a button — WhatsApp or Messages opens with a ready message to Zumi.'),
-                  step('2', 'Press Send from the phone number you want on Zumi — that number gets confirmed.'),
+                  step('2', 'Press Send from the phone number you want on Zumi — that number gets confirmed. '
+                      'Two SIMs? Send from the SIM whose number you want on Zumi.'),
                   step('3', 'Come back here. It takes a few seconds.'),
                 ]),
               ),
+            ] else if (_problem != null) ...[
+              // 050: понятный ответ вместо бесконечного ожидания
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(14)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_problem == 'taken' ? 'This number already has a Zumi account' : 'The code did not work',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFFB3261E))),
+                  const SizedBox(height: 6),
+                  Text(
+                    _problem == 'taken'
+                        ? 'The number you sent from is already confirmed on another Zumi account. One number can belong '
+                            'to one account. Sign in to that account — or send the message from a different number.'
+                        : 'The code was changed, expired or already used. Tap the button below to get a new code '
+                            'and send the ready message without editing it.',
+                    style: const TextStyle(fontSize: 14, height: 1.4),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              bigButton(
+                primary: true,
+                icon: sms ? ZI.phone : ZI.whatsapp,
+                label: 'Try again',
+                onTap: () => _start(_via),
+              ),
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    _problem = null;
+                    _waCode = null;
+                  }),
+                  child: const Text('Choose another way', style: TextStyle(color: Zc.grey)),
+                ),
+              ),
             ] else ...[
+              if (MediaQuery.sizeOf(context).width >= 700) ...[
+                // на компьютере: навести камеру телефона — и сообщение откроется готовым
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                        color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Zc.lightGrey)),
+                    child: Column(children: [
+                      QrImageView(
+                        data: sms ? 'SMSTO:+$_smsNumber:Zumi code $code' : _waLink().toString(),
+                        size: 190,
+                        eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Zc.green),
+                        dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Zc.green),
+                      ),
+                      const SizedBox(height: 8),
+                      Text('On a computer? Point your phone camera here —\n${sms ? 'Messages' : 'WhatsApp'} opens with the ready message.',
+                          textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Zc.grey, height: 1.35)),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               bigButton(
                 primary: true,
                 icon: sms ? ZI.phone : ZI.whatsapp,
@@ -384,6 +463,35 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
                   child: const Text("I've sent it — check now", style: TextStyle(color: Zc.green, fontSize: 15)),
                 ),
               ),
+              if (_startedAt != null && DateTime.now().difference(_startedAt!).inSeconds >= 45) ...[
+                // 050: дольше обычного — подсказать другой способ
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: Zc.greenTint, borderRadius: BorderRadius.circular(12)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Taking longer than usual?',
+                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Zc.green)),
+                    const SizedBox(height: 4),
+                    Text(
+                      sms
+                          ? 'Check that the SMS was sent (enough airtime, the right SIM). Or confirm with WhatsApp — it is free and quick.'
+                          : 'Check that you pressed Send in WhatsApp and have internet. Or try another way.',
+                      style: const TextStyle(fontSize: 13, height: 1.35),
+                    ),
+                    if ((sms && waOn) || (!sms && _smsOn))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                          onPressed: () => _start(sms ? 'whatsapp' : 'sms'),
+                          child: Text(sms ? 'Use WhatsApp instead' : 'Use SMS instead',
+                              style: const TextStyle(color: Zc.orange, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                  ]),
+                ),
+              ],
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.all(12),

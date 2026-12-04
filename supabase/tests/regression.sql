@@ -1142,4 +1142,51 @@ select zt.err('049: email not confirmed — no numbers', 'PHONE_NOT_VERIFIED',
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
+
+-- ---------- 050: понятные ответы + вход по номеру ----------
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data) values
+ ('a0000000-0000-0000-0000-00000000c501', 'v50@x.zm', now(), '{"full_name":"V Fifty","role":"owner","terms_accepted":true}');
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000c501', false);
+create temp table t50 as select public.start_phone_code('sms') as j;
+grant select on t50 to authenticated;
+select zt.ok('050: while waiting the screen sees "waiting"', public.phone_code_status((select j->>'code' from t50)) = 'waiting');
+reset role;
+select zt.ok('050: number of another account → "taken"',
+  public.confirm_sms_code('Zumi code ' || (select j->>'code' from t50), '0965550481') = 'taken');
+set role authenticated;
+select zt.ok('050: and the screen is told so (no endless waiting)', public.phone_code_status((select j->>'code' from t50)) = 'taken');
+select zt.ok('050: someone else cannot read my code status', public.phone_code_status('000000') = 'expired');
+reset role;
+-- вход без пароля по WhatsApp: номер +260971110000 подтверждён у пользователя …031
+set role anon;
+create temp table t50l as select public.start_phone_login('whatsapp') as j;
+select zt.ok('050: sign-in code and secret are given', (select length(j->>'code') = 6 and length(j->>'secret') >= 32 from t50l));
+select zt.ok('050: without the secret nobody sees the result', public.phone_login_status((select j->>'code' from t50l), 'wrong') = 'expired');
+reset role;
+select zt.ok('050: WhatsApp message from a confirmed number signs in',
+  public.confirm_whatsapp_code('Zumi sign-in code ' || (select j->>'code' from t50l), '260971110000') = 'login_ok');
+set role anon;
+select zt.ok('050: the browser with the secret sees "ok"',
+  public.phone_login_status((select j->>'code' from t50l), (select j->>'secret' from t50l)) = 'ok');
+select zt.err('050: only the server function hands out the session', 'permission denied',
+  format('select public.phone_login_take(%L, %L)', (select j->>'code' from t50l), (select j->>'secret' from t50l)));
+reset role;
+select zt.ok('050: the server function gets the account email once',
+  public.phone_login_take((select j->>'code' from t50l), (select j->>'secret' from t50l)) = 'wa@x.zm');
+select zt.ok('050: and only once', public.phone_login_take((select j->>'code' from t50l), (select j->>'secret' from t50l)) is null);
+set role anon;
+create temp table t50m as select public.start_phone_login('whatsapp') as j;
+reset role;
+select zt.ok('050: unknown number → "no account"',
+  public.confirm_whatsapp_code('Zumi sign-in code ' || (select j->>'code' from t50m), '260977777777') = 'no_account');
+create temp table t50s as select public.start_phone_login('sms') as j;
+select zt.ok('050: sign-in by SMS is off by default (sender can be faked)',
+  public.confirm_sms_code('Zumi sign-in code ' || (select j->>'code' from t50s), '0971110000') = 'sms_off');
+select zt.ok('050: team gets an email when the SMS phone is silent',
+  position('sms_silent' in pg_get_functiondef('public.email_due(int)'::regprocedure)) > 0);
+select set_config('request.jwt.claim.sub', '', false);
+
 select zt.ok('ALL CHECKS PASSED', true);

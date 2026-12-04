@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/signup_parts.dart';
 import 'forgot_password_screen.dart';
+import 'verify/phone_login_screen.dart';
 import 'help/help_screen.dart';
 import 'verify/phone_verify_screen.dart';
 import '../widgets/zicons.dart';
@@ -351,6 +352,25 @@ class _AuthScreenState extends State<AuthScreen> {
               if (Features.facebookLogin) ...[
                 const SizedBox(height: 12),
                 FacebookButton(loading: _facebookLoading, onPressed: _facebook),
+              ],
+              // 050: вход без пароля — номер уже подтверждён на аккаунте
+              if (!_signUp && Features.waVerifyNumber != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneLoginScreen())),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF25D366), width: 1.4),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                    ),
+                    icon: const Icon(ZI.whatsapp, size: 20, color: Color(0xFF1DA851)),
+                    label: const Text('Sign in with WhatsApp — no password',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Zc.text)),
+                  ),
+                ),
               ],
               const OrDivider(),
               if (_signUp) ...[

@@ -129,6 +129,17 @@ function compose(it: Item, site: string): { subject: string; title: string; body
         button: "Open Admin → Risk",
         link: `${site}/?open=admin_risk`,
       };
+    case "sms_silent":
+      // команде: люди выбирают «Confirm by SMS», а телефон Zumi с пересыльщиком молчит (миграция 050)
+      return {
+        subject: "⚠️ SMS confirmations are not arriving",
+        title: "The Zumi SMS phone looks offline",
+        body: `${esc(d.waiting)} ${Number(d.waiting) === 1 ? "person is" : "people are"} waiting to confirm their number by SMS ` +
+          `since ${esc(d.since)}, but no SMS has reached Zumi.<br><br>Check the SMS phone: is it on, charged and online? ` +
+          `Is the forwarder app running (battery: Unrestricted)? People can still confirm with WhatsApp.`,
+        button: "Open Zumi",
+        link: `${site}`,
+      };
     case "team_drafts": {
       // агенту: команда Zumi подготовила объявления — проверить и опубликовать (миграция 044)
       const n = Number(d.count ?? 1);

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../features.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'verify/phone_login_screen.dart';
 
 /// Забыли пароль: 1) email → письмо с кодом (6–10 цифр, длину задаёт Supabase); 2) код + новый пароль.
 /// Код вместо ссылки — так сброс работает и в приложении, и на сайте без лишних настроек.
@@ -101,6 +103,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       : 'Enter the email of your account. We will send you a code.',
                   style: const TextStyle(color: Zc.grey, fontSize: 15, height: 1.4),
                 ),
+                // 050: не помнишь и почту — войти через WhatsApp с номера, подтверждённого на аккаунте
+                if (!_sent && Features.waVerifyNumber != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8)),
+                      onPressed: () =>
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const PhoneLoginScreen())),
+                      child: const Text('No access to your email? Sign in with WhatsApp',
+                          style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
                 if (demo) ...[
                   const SizedBox(height: 12),
                   Container(

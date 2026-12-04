@@ -21,7 +21,12 @@ const REPLIES: Record<string, string> = {
   taken:
     "This number is already confirmed on another Zumi account. One number can belong to one account. " +
     "Please sign in to that account or contact Zumi support.",
-  expired: "This code is not valid or has expired. Open Zumi and tap “Confirm with WhatsApp” again.",
+  expired: "This code is not valid or has expired. Open Zumi and tap the button again to get a new code.",
+  // 050: вход без пароля
+  login_ok: "✅ You are signed in to Zumi. Go back to the app.",
+  no_account:
+    "No Zumi account has this number confirmed yet. Sign in with your email, or create an account — " +
+    "then confirm your number in Profile.",
 };
 
 async function signatureOk(raw: string, header: string | null): Promise<boolean> {

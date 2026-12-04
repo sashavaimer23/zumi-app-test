@@ -1146,10 +1146,45 @@ class SupabaseRepository implements Repository {
       });
 
   @override
-  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode() => _guard(() async {
+  Future<String> phoneCodeStatus(String code) async =>
+      (await _db.rpc('phone_code_status', params: {'p_code': code}))?.toString() ?? 'waiting';
+
+  @override
+  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via) =>
+      _guard(() async {
+        final r = Map<String, dynamic>.from(await _db.rpc('start_phone_login', params: {'p_via': via}) as Map);
+        return (
+          code: r['code'] as String,
+          secret: r['secret'] as String,
+          waNumber: r['number'] as String?,
+          smsNumber: r['sms_number'] as String?,
+        );
+      });
+
+  @override
+  Future<String> phoneLoginStatus(String code, String secret) async =>
+      (await _db.rpc('phone_login_status', params: {'p_code': code, 'p_secret': secret}))?.toString() ?? 'expired';
+
+  @override
+  Future<void> finishPhoneLogin(String code, String secret) => _guard(() async {
+        final FunctionResponse res;
+        try {
+          res = await _db.functions.invoke('phone-login', body: {'code': code, 'secret': secret});
+        } on FunctionException catch (_) {
+          throw AppException('The sign-in code expired. Please try again.', code: 'EXPIRED');
+        }
+        final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
+        final hash = data['token_hash'] as String?;
+        if (hash == null) throw AppException('The sign-in code expired. Please try again.', code: 'EXPIRED');
+        await _db.auth.verifyOTP(type: OtpType.magiclink, tokenHash: hash);
+      });
+
+  @override
+  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode({String? via}) => _guard(() async {
         _requireUserId();
         try {
-          final r = Map<String, dynamic>.from(await _db.rpc('start_phone_code') as Map);
+          final r = Map<String, dynamic>.from(
+              await _db.rpc('start_phone_code', params: {if (via != null) 'p_via': via}) as Map);
           return (code: r['code'] as String, waNumber: r['number'] as String?, smsNumber: r['sms_number'] as String?);
         } on PostgrestException catch (e) {
           // база ещё без 048 — по-старому, только WhatsApp

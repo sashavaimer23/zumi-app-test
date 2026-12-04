@@ -211,7 +211,15 @@ abstract class Repository {
   /// Подтверждение через WhatsApp: одноразовый код и номер Zumi, куда его отправить
   Future<({String code, String number})> startWhatsAppVerification();
   /// 048: один код для WhatsApp и SMS (человек сам отправляет его на номер Zumi)
-  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode();
+  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode({String? via});
+  /// 050: чем закончилось подтверждение: waiting | ok | taken | expired
+  Future<String> phoneCodeStatus(String code);
+  /// 050: вход без пароля — человек отправляет код со своего номера (WhatsApp)
+  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via);
+  /// waiting | ok | no_account | sms_off | expired
+  Future<String> phoneLoginStatus(String code, String secret);
+  /// войти (после «ok»)
+  Future<void> finishPhoneLogin(String code, String secret);
 
   /// Отзыв о приложении: оценка 1–5, что не работает, комментарий
   Future<void> sendAppFeedback({required int rating, required List<String> issues, String? comment});

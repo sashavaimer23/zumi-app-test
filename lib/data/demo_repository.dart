@@ -1105,7 +1105,16 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode() async {
+  Future<String> phoneCodeStatus(String code) async => 'waiting';
+  @override
+  Future<({String code, String secret, String? waNumber, String? smsNumber})> startPhoneLogin(String via) async =>
+      throw AppException('Sign-in by phone works on the live site.');
+  @override
+  Future<String> phoneLoginStatus(String code, String secret) async => 'expired';
+  @override
+  Future<void> finishPhoneLogin(String code, String secret) async => throw AppException('Not available in demo');
+  @override
+  Future<({String code, String? waNumber, String? smsNumber})> startPhoneCode({String? via}) async {
     await _lag();
     throw AppException('Phone confirmation works on the live site. In demo mode use the code 123456.');
   }
