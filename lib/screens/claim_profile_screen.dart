@@ -29,7 +29,7 @@ class ClaimProfileScreen extends StatefulWidget {
 }
 
 class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
-  late Future<Map<String, dynamic>> _info = context.read<AppState>().repo.claimProfileInfo(widget.token).then((m) {
+  late final Future<Map<String, dynamic>> _info = context.read<AppState>().repo.claimProfileInfo(widget.token).then((m) {
     // ссылка уже не работает — больше не открываем её при каждом запуске
     if (m['ok'] != true) context.read<AppState>().clearPendingClaim();
     return m;
@@ -170,7 +170,7 @@ class _ClaimProfileScreenState extends State<ClaimProfileScreen> {
                 text: phoneOk ? 'Phone confirmed: ${app.user?.phone ?? ''}' : 'Confirm your phone $hint with WhatsApp',
                 action: phoneOk ? null : ('Confirm phone', () => _verifyPhone(hint)),
               ),
-              _Step(n: 3, done: false, text: 'Take the profile and your listings'),
+              const _Step(n: 3, done: false, text: 'Take the profile and your listings'),
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Text(_error!, style: const TextStyle(color: Color(0xFFD64545), height: 1.35)),

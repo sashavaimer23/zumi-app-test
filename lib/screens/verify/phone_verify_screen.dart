@@ -320,7 +320,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Zc.green)),
                 ),
         );
-    final orRow = const Row(children: [
+    const orRow = Row(children: [
       Expanded(child: Divider(color: Zc.lightGrey)),
       Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or', style: TextStyle(color: Zc.grey))),
       Expanded(child: Divider(color: Zc.lightGrey)),

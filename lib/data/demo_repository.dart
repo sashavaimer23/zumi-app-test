@@ -1611,7 +1611,7 @@ class DemoRepository implements Repository {
   @override
   Future<String> agencyInvite() async {
     final a = _myOwnAgency();
-    final code = (DateTime.now().microsecondsSinceEpoch.toRadixString(36).toUpperCase() + 'XXXXXXXX').substring(0, 8);
+    final code = ('${DateTime.now().microsecondsSinceEpoch.toRadixString(36).toUpperCase()}XXXXXXXX').substring(0, 8);
     _invites[code] = a.id;
     return code;
   }
