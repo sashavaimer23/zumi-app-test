@@ -99,7 +99,7 @@ class _EmailFieldState extends State<EmailField> {
         textInputAction: TextInputAction.next,
         autofillHints: const [AutofillHints.email],
         decoration: InputDecoration(labelText: widget.label, hintText: 'you@example.com', helperText: widget.helper,
-            helperMaxLines: 2),
+            helperMaxLines: 3),
         onChanged: (_) {
           if (_suggest != null) setState(() => _suggest = null);
         },
@@ -110,29 +110,28 @@ class _EmailFieldState extends State<EmailField> {
         validator: widget.validate ? (v) => isValidEmail(v ?? '') ? null : 'Enter a valid email' : null,
       ),
       if (s != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => setState(() {
-              widget.controller.text = s;
-              _suggest = null;
-            }),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(color: Zc.orangeSoft, borderRadius: BorderRadius.circular(10)),
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+          decoration: BoxDecoration(color: Zc.orangeSoft, borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            Expanded(
               child: Text.rich(
-                TextSpan(style: const TextStyle(fontSize: 14, color: Zc.text), children: [
+                TextSpan(style: const TextStyle(fontSize: 14, color: Zc.text, height: 1.3), children: [
                   const TextSpan(text: 'Did you mean '),
                   TextSpan(text: s, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const TextSpan(text: '?  '),
-                  const TextSpan(
-                      text: 'Fix it',
-                      style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w700, decoration: TextDecoration.underline)),
+                  const TextSpan(text: '?'),
                 ]),
               ),
             ),
-          ),
+            TextButton(
+              onPressed: () => setState(() {
+                widget.controller.text = s;
+                _suggest = null;
+              }),
+              child: const Text('Fix it', style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w700, fontSize: 14)),
+            ),
+          ]),
         ),
     ]);
   }

@@ -187,6 +187,38 @@ class DataConsentCheck extends StatelessWidget {
       ]);
 }
 
+/// Строка «галочка + текст»: квадрат на уровне первой строки, весь ряд нажимается
+class CheckRow extends StatelessWidget {
+  const CheckRow({super.key, required this.value, required this.onChanged, required this.child});
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: () => onChanged(!value),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: 22,
+              height: 20,
+              child: Checkbox(
+                value: value,
+                activeColor: Zc.orange,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: (v) => onChanged(v ?? false),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: child),
+          ]),
+        ),
+      );
+}
+
 /// 052: одна обязательная галочка вместо двух — условия, политика и хранение данных вне Замбии
 /// (на сервер по-прежнему уходят оба согласия с датой)
 class AgreeAllCheck extends StatelessWidget {
@@ -196,37 +228,30 @@ class AgreeAllCheck extends StatelessWidget {
 
   Widget _link(BuildContext context, String text, LegalDoc doc) => GestureDetector(
         onTap: () => openLegal(context, doc),
-        child: Text(text, style: const TextStyle(fontSize: 13, color: Zc.green, decoration: TextDecoration.underline)),
+        child: Text(text, style: const TextStyle(fontSize: 13.5, color: Zc.green, decoration: TextDecoration.underline)),
       );
 
   @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Checkbox(value: value, activeColor: Zc.orange, onChanged: (v) => onChanged(v ?? false)),
-        Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(!value),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text.rich(
-                TextSpan(style: const TextStyle(fontSize: 13, color: Zc.text, height: 1.4), children: [
-                  const TextSpan(text: 'I agree to the '),
-                  WidgetSpan(
-                      alignment: PlaceholderAlignment.baseline,
-                      baseline: TextBaseline.alphabetic,
-                      child: _link(context, 'Terms', LegalDoc.terms)),
-                  const TextSpan(text: ' and '),
-                  WidgetSpan(
-                      alignment: PlaceholderAlignment.baseline,
-                      baseline: TextBaseline.alphabetic,
-                      child: _link(context, 'Privacy Policy', LegalDoc.privacy)),
-                  const TextSpan(text: ', and that Zumi keeps my data on trusted cloud servers outside Zambia.'),
-                  const TextSpan(text: ' *', style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => CheckRow(
+        value: value,
+        onChanged: onChanged,
+        child: Text.rich(
+          TextSpan(style: const TextStyle(fontSize: 13.5, color: Zc.text, height: 1.4), children: [
+            const TextSpan(text: 'I agree to the '),
+            WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: _link(context, 'Terms', LegalDoc.terms)),
+            const TextSpan(text: ' and '),
+            WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: _link(context, 'Privacy Policy', LegalDoc.privacy)),
+            const TextSpan(text: ', and that Zumi keeps my data on trusted cloud servers outside Zambia.'),
+            const TextSpan(text: ' *', style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w700)),
+          ]),
         ),
-      ]);
+      );
 }
 
 /// Новости и предложения — по желанию, по умолчанию выключено
@@ -236,19 +261,14 @@ class MarketingCheck extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Checkbox(value: value, activeColor: Zc.orange, onChanged: (v) => onChanged(v ?? false)),
-        const Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: Text(
-              'Send me Zumi news and offers by email (optional). '
-              'You can turn this off any time in Settings.',
-              style: TextStyle(fontSize: 13, color: Zc.text),
-            ),
-          ),
+  Widget build(BuildContext context) => CheckRow(
+        value: value,
+        onChanged: onChanged,
+        child: const Text(
+          'Send me Zumi news and offers by email (optional). You can turn this off any time in Settings.',
+          style: TextStyle(fontSize: 13.5, color: Zc.text, height: 1.4),
         ),
-      ]);
+      );
 }
 
 /// Кнопка «Continue with Google» (цветная «G» нарисована, без загрузки картинок)

@@ -481,14 +481,15 @@ class _SignupFlowState extends State<SignupFlow> with WidgetsBindingObserver {
           EmailField(
             controller: _email,
             label: 'Email',
-            helper: 'No need to wait for an email — you can start right away and confirm it later.',
+            helper: 'No need to wait for an email — you can confirm it later.',
           ),
           if (!waMode) ...[
             const SizedBox(height: 14),
             PasswordField(controller: _password, newPassword: true, label: 'Password', onSubmitted: _submit),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 18),
           AgreeAllCheck(value: _agree, onChanged: (v) => setState(() => _agree = v)),
+          const SizedBox(height: 10),
           MarketingCheck(value: _marketing, onChanged: (v) => setState(() => _marketing = v)),
           if (_error != null) ...[
             const SizedBox(height: 8),
