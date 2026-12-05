@@ -481,14 +481,15 @@ class _SignupFlowState extends State<SignupFlow> with WidgetsBindingObserver {
           EmailField(
             controller: _email,
             label: 'Email',
-            helper: 'No need to wait for an email — you can start right away and confirm it later.',
+            helper: 'No need to wait for an email — you can confirm it later.',
           ),
           if (!waMode) ...[
             const SizedBox(height: 14),
             PasswordField(controller: _password, newPassword: true, label: 'Password', onSubmitted: _submit),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 18),
           AgreeAllCheck(value: _agree, onChanged: (v) => setState(() => _agree = v)),
+          const SizedBox(height: 10),
           MarketingCheck(value: _marketing, onChanged: (v) => setState(() => _marketing = v)),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -639,6 +640,8 @@ class _SignupFlowState extends State<SignupFlow> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // настройки (номер WhatsApp Zumi) приходят с сервера чуть позже — перестроиться, когда придут
+    context.select<AppState, String?>((_) => Features.waVerifyNumber);
     final Widget body = _code != null ? _waitView() : (_step == 0 ? _roleStep() : _accountStep());
     return Scaffold(
       appBar: widget.embedded && _step == 0
