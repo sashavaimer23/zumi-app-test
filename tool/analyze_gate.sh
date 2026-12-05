@@ -3,6 +3,8 @@
 #
 #  • ошибки (error) и предупреждения (warning) — сборка падает сразу;
 #  • мелкие замечания (info) — не больше числа в tool/analyze_baseline.txt.
+#    Не считается только «package:flutter/material.dart is deprecated»: его даёт каждый экран,
+#    пока не сделан переход на пакет material_ui — это число просто показывается в отчёте.
 #    Стало больше — сборка падает и показывает новые замечания.
 #    Стало меньше — сборка подсказывает уменьшить число в analyze_baseline.txt (оно только снижается).
 #
@@ -15,15 +17,17 @@ baseline=$(grep -Eo '^[0-9]+' "$BASELINE_FILE" | head -1)
 flutter analyze --no-fatal-infos --no-fatal-warnings > analyze.txt 2>&1
 errors=$(grep -cE '^ *error •' analyze.txt || true)
 warnings=$(grep -cE '^ *warning •' analyze.txt || true)
-infos=$(grep -cE '^ *info •' analyze.txt || true)
+MATERIAL="'package:flutter/material.dart' is deprecated"
+material=$(grep -c "$MATERIAL" analyze.txt || true)
+infos=$(grep -E '^ *info •' analyze.txt | grep -vc "$MATERIAL" || true)
 
 {
   echo "### Code check"
-  echo "errors: $errors · warnings: $warnings · infos: $infos (allowed: $baseline)"
+  echo "errors: $errors · warnings: $warnings · infos: $infos (allowed: $baseline) · material.dart imports: $material"
   echo
   echo '```'
   grep -E '^ *(error|warning|info) •' analyze.txt | grep -v "'package:flutter/material.dart' is deprecated" | head -60
-  grep -c "'package:flutter/material.dart' is deprecated" analyze.txt | sed 's/^/+ material.dart import deprecations (planned migration to material_ui): /'
+  echo "+ $material × material.dart import deprecation (planned migration to material_ui, not counted)"
   echo '```'
 } >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
@@ -36,10 +40,10 @@ if [ "$errors" -gt 0 ] || [ "$warnings" -gt 0 ]; then
 fi
 if [ "$infos" -gt "$baseline" ]; then
   echo "::error::Code check: $infos infos, allowed $baseline — new code added $((infos - baseline)) new issue(s):"
-  grep -E '^ *info •' analyze.txt | grep -v "'package:flutter/material.dart' is deprecated" | head -20 | sed 's/^ */::warning::/'
+  grep -E '^ *info •' analyze.txt | grep -v "$MATERIAL" | head -20 | sed -E 's/^ *info • (.*) • (.*):([0-9]+):([0-9]+) • (.*)$/::warning file=\2,line=\3,col=\4::\1 (\5)/'
   fail=1
 elif [ "$infos" -lt "$baseline" ]; then
   echo "::notice::Code check: $infos infos (allowed $baseline) — nice! Lower the number in $BASELINE_FILE to $infos"
 fi
-[ "$fail" -eq 0 ] && echo "Code check OK: $errors errors, $warnings warnings, $infos infos (allowed $baseline)"
+[ "$fail" -eq 0 ] && echo "Code check OK: $errors errors, $warnings warnings, $infos infos (allowed $baseline); material.dart imports: $material (not counted)"
 exit $fail

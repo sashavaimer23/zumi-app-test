@@ -1,5 +1,5 @@
-67
+0
 # Сколько мелких замечаний (info) анализатора кода разрешено. Число только уменьшается.
-# Сейчас это 67 замечаний «package:flutter/material.dart is deprecated» — их уберёт
-# переход на пакет material_ui (отдельная задача: нужен MaterialUiCompatibilityBridge
-# для пакетов flutter_map и tutorial_coach_mark и проверка экранов вживую).
+# Не считается «package:flutter/material.dart is deprecated» — его уберёт переход на пакет
+# material_ui (отдельная задача: MaterialUiCompatibilityBridge для flutter_map и
+# tutorial_coach_mark и проверка экранов вживую). Сколько таких импортов — видно в отчёте сборки.
