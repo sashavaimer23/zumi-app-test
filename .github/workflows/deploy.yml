@@ -5,6 +5,9 @@ name: Deploy test version
 on:
   push:
     branches: [main]
+  # запрос на слияние: те же проверки (база, код, тесты, сборка), но сайт НЕ обновляется
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +16,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  # main и каждый запрос на слияние — своя очередь (проверка PR не отменяет выкладку сайта)
+  group: deploy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,6 +39,8 @@ jobs:
       PGDATABASE: zumi
     steps:
       - uses: actions/checkout@v5
+      - name: Migrations — unique numbers, all in all_in_one.sql, rollback for new ones
+        run: python3 tool/check_migrations.py
       - name: Build the database from all_in_one.sql and run the checks
         run: |
           set -o pipefail
@@ -54,11 +60,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
+          # версия закреплена: новая версия Flutter — отдельным изменением, а не сама собой
+          flutter-version: 3.50.1
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Show code errors (if any) as annotations
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | grep -E '^ *error' | head -40 | sed 's/^ */::error::/' || true
+      - name: Code check — no errors/warnings, infos not above tool/analyze_baseline.txt
+        run: bash tool/analyze_gate.sh
       - name: Tests (if a test fails, the site is not updated)
         run: flutter test -r github
       - name: Build web
@@ -84,8 +92,6 @@ jobs:
           grep -q "main.dart.js?v=$V" build/web/flutter_bootstrap.js && echo "build version $V" || echo "::warning::main.dart.js version stamp not applied"
           # размер того, что скачивает человек при первом входе (в журнале сборки)
           du -k build/web/main.dart.js build/web/canvaskit/*.wasm build/web/canvaskit/chromium/*.wasm 2>/dev/null || true
-      - name: Code check (report is published next to the app as analyze.txt)
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings > build/web/analyze.txt 2>&1 || true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
@@ -96,6 +102,8 @@ jobs:
   # Работает, когда в Settings → Secrets есть CLOUDFLARE_API_TOKEN; иначе шаг пропускается.
   deploy-cloudflare:
     needs: build
+    # запрос на слияние только проверяется; сайт обновляется после слияния в main
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
