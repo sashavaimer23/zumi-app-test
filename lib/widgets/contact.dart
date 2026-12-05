@@ -60,25 +60,40 @@ class Contact {
       // 049: 3 номера в день — с почтой; больше (до 15) — с подтверждённым телефоном
       if (!retried && context.mounted && (e.code == 'PHONE_FOR_MORE' || e.code == 'PHONE_NOT_VERIFIED')) {
         final more = e.code == 'PHONE_FOR_MORE';
-        final go = await showDialog<bool>(
+        final go = await showDialog<String>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(more ? 'See more numbers' : 'Confirm your phone first'),
+            title: Text(more ? 'See more numbers' : 'One quick check first'),
             content: Text(
               more
                   ? 'You have seen 3 numbers today. Confirm your phone once to see up to 15 numbers a day — '
-                      'it takes a minute with WhatsApp or SMS. You can also write to the author in chat.'
-                  : 'To protect agents and owners from spam, phone numbers are shown only to people with a '
-                      'confirmed phone. It takes a minute with WhatsApp or SMS.',
+                      'it takes a minute with WhatsApp. You can also write to the author in chat.'
+                  : 'To protect agents and owners from spam, numbers are shown to people who confirmed their email '
+                      '(3 a day) or phone (15 a day). Confirming your phone takes a minute with WhatsApp.',
               style: const TextStyle(height: 1.4),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
-              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm phone')),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Not now')),
+              // 052: почта ещё не подтверждена — можно просто нажать ссылку в письме
+              if (!more) TextButton(onPressed: () => Navigator.pop(ctx, 'email'), child: const Text('Email me a link')),
+              TextButton(onPressed: () => Navigator.pop(ctx, 'phone'), child: const Text('Confirm phone')),
             ],
           ),
         );
-        if (go != true || !context.mounted) return null;
+        if (go == null || !context.mounted) return null;
+        if (go == 'email') {
+          try {
+            final to = await context.read<AppState>().repo.sendEmailCheck();
+            if (context.mounted) {
+              showSnack(context, 'We sent a link to $to. Open it, then tap the number again.');
+            }
+          } on AppException catch (e2) {
+            if (context.mounted) showSnack(context, e2.message);
+          } catch (e2) {
+            if (context.mounted) showSnack(context, '$e2');
+          }
+          return null;
+        }
         final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const PhoneVerifyScreen()));
         if (ok != true || !context.mounted) return null;
         return _ask(context, key, fetch, retried: true);

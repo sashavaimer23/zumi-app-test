@@ -16,6 +16,7 @@ import 'help/help_screen.dart';
 import 'verify/get_verified_screen.dart';
 import 'verify/phone_verify_screen.dart';
 import '../widgets/back_to_top.dart';
+import '../widgets/phone_field.dart';
 
 /// Настройки профиля. У агента больше полей: агентство, «о себе», рабочий WhatsApp, лицензия ZIEA.
 class SettingsScreen extends StatefulWidget {
@@ -257,11 +258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 _label('Business WhatsApp'),
-                TextField(
-                  controller: _whatsapp,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(hintText: '+260 …'),
-                ),
+                PhoneField(controller: _whatsapp, required: false),
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text('Shown on your agent page so clients can reach you.',

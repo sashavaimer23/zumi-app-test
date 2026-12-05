@@ -499,7 +499,7 @@ class _InvitesToolState extends State<_InvitesTool> {
   Future<void> _create() async {
     final name = TextEditingController();
     final agency = TextEditingController();
-    final phone = TextEditingController(text: '+260 ');
+    final phone = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -519,12 +519,9 @@ class _InvitesToolState extends State<_InvitesTool> {
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Agency (optional)')),
           const SizedBox(height: 12),
-          TextField(
-              controller: phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone', hintText: '+260 97 123 4567')),
+          PhoneField(controller: phone, label: 'Phone'),
           const SizedBox(height: 4),
-          const Text('With country code, e.g. +260 for Zambia', style: TextStyle(fontSize: 12, color: Zc.grey)),
+          const Text('Tap the flag to choose another country', style: TextStyle(fontSize: 12, color: Zc.grey)),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

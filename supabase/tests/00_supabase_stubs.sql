@@ -46,3 +46,5 @@ end $$;
 
 alter table auth.users add column if not exists email_confirmed_at timestamptz;
 alter table auth.users add column if not exists phone text;
+-- 052: в настоящем Supabase — провайдер входа (email / google); в тестах по умолчанию «test»
+alter table auth.users add column if not exists raw_app_meta_data jsonb default '{"provider":"test"}';

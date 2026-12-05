@@ -220,6 +220,9 @@ abstract class Repository {
   /// 051: «забрать профиль» одним шагом — почта + WhatsApp с номера из приглашения; вход сразу
   Future<int> claimSignup({required String token, required String code, required String secret,
       required String email, required String fullName});
+  /// 052: регистрация через WhatsApp без пароля; true — у номера уже был аккаунт (просто вошли в него)
+  Future<bool> phoneSignup({required String code, required String secret, required String email,
+      required String fullName, required String role, String? agencyName, bool marketing = false});
   /// 051: почта на подтверждении (карточка в профиле)
   Future<({bool pending, String? email})> myEmailCheck();
   Future<String> sendEmailCheck();

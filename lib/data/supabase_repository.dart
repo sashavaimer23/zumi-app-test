@@ -1200,6 +1200,39 @@ class SupabaseRepository implements Repository {
       });
 
   @override
+  Future<bool> phoneSignup({required String code, required String secret, required String email,
+          required String fullName, required String role, String? agencyName, bool marketing = false}) =>
+      _guard(() async {
+        Map<String, dynamic> data = const {};
+        try {
+          final res = await _db.functions.invoke('claim-signup', body: {
+            'mode': 'signup', 'code': code, 'secret': secret, 'email': email, 'full_name': fullName,
+            'role': role, 'agency_name': agencyName, 'marketing': marketing,
+          });
+          if (res.data is Map) data = Map<String, dynamic>.from(res.data as Map);
+        } on FunctionException catch (e) {
+          if (e.details is Map) data = Map<String, dynamic>.from(e.details as Map);
+        }
+        final err = data['error'] as String?;
+        if (err != null) {
+          throw AppException(
+              switch (err) {
+                'email_exists' => 'This email already has a Zumi account. Sign in with it, or use another email.',
+                'bad_email' => 'Please enter a valid email address.',
+                'bad_name' => 'Please enter your name.',
+                'PHONE_TAKEN' => 'This number is already confirmed on another Zumi account.',
+                'CODE_EXPIRED' => 'The code expired. Tap the button again.',
+                _ => 'Something went wrong. Please try again.',
+              },
+              code: err);
+        }
+        final hash = data['token_hash'] as String?;
+        if (hash == null) throw AppException('Something went wrong. Please try again.');
+        await _db.auth.verifyOTP(type: OtpType.magiclink, tokenHash: hash);
+        return data['existing'] == true;
+      });
+
+  @override
   Future<({bool pending, String? email})> myEmailCheck() async {
     try {
       final r = Map<String, dynamic>.from(await _db.rpc('my_email_check') as Map);

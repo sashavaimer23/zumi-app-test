@@ -13,12 +13,16 @@ import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/zicons.dart';
+import '../../widgets/phone_field.dart';
 
 /// Подтверждение кодом: WhatsApp, SMS или email (человек выбирает сам).
 /// Значок «телефон подтверждён» даётся только за код через WhatsApp или SMS.
 /// Возвращает true через Navigator.pop, если телефон подтверждён.
 class PhoneVerifyScreen extends StatefulWidget {
-  const PhoneVerifyScreen({super.key, this.afterSignup = false, this.reason, this.whatsappOnly = false});
+  const PhoneVerifyScreen({super.key, this.afterSignup = false, this.reason, this.whatsappOnly = false, this.onDone});
+
+  /// 052: экран внутри регистрации — без своей шапки; вместо «закрыть» зовём onDone(подтверждён ли)
+  final ValueChanged<bool>? onDone;
 
   /// «Забрать профиль»: номер подтверждается только через WhatsApp (SMS-отправителя можно подделать)
   final bool whatsappOnly;
@@ -61,8 +65,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
   bool _checking = false;
 
   String _initialPhone() {
-    final p = context.read<AppState>().user?.phone ?? '';
-    return p.isEmpty ? '+260 ' : p;
+    return context.read<AppState>().user?.phone ?? '';
   }
 
   @override
@@ -143,15 +146,24 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
       if (!mounted) return;
       if (_channel == 'email') {
         showSnack(context, 'Email confirmed. To get "Phone confirmed", use WhatsApp or SMS.');
-        Navigator.pop(context, false);
+        _finish(false);
       } else {
         showSnack(context, 'Phone number confirmed');
-        Navigator.pop(context, true);
+        _finish(true);
       }
     } catch (e) {
       if (mounted) showSnack(context, '$e');
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _finish(bool ok) {
+    final cb = widget.onDone;
+    if (cb != null) {
+      cb(ok);
+    } else {
+      Navigator.pop(context, ok);
     }
   }
 
@@ -248,7 +260,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
     if (done) {
       _waPoll?.cancel();
       showSnack(context, 'Phone number confirmed');
-      Navigator.pop(context, true);
+      _finish(true);
     } else if (manual) {
       setState(() {});
       showSnack(context, _via == 'sms'
@@ -314,12 +326,12 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
       Expanded(child: Divider(color: Zc.lightGrey)),
     ]);
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.onDone != null ? null : AppBar(
         automaticallyImplyLeading: !widget.afterSignup,
         actions: [
           if (widget.afterSignup)
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => _finish(false),
               child: const Text('Skip for now', style: TextStyle(color: Zc.grey)),
             ),
         ],
@@ -532,12 +544,12 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
     if (_waMode) return _whatsAppView();
     final via = switch (_channel) { 'whatsapp' => 'WhatsApp', 'sms' => 'SMS', _ => 'email' };
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.onDone != null ? null : AppBar(
         automaticallyImplyLeading: !widget.afterSignup,
         actions: [
           if (widget.afterSignup)
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => _finish(false),
               child: const Text('Skip for now', style: TextStyle(color: Zc.grey)),
             ),
         ],
@@ -597,12 +609,7 @@ class _PhoneVerifyScreenState extends State<PhoneVerifyScreen> with WidgetsBindi
               ] else ...[
                 const Text('Phone number', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(hintText: '+260 97 123 4567'),
-                  onSubmitted: (_) => _send(),
-                ),
+                PhoneField(controller: _phone),
               ],
               const SizedBox(height: 30),
               PrimaryButton(label: 'Send code', width: double.infinity, loading: _loading, onPressed: _send),

@@ -6,7 +6,8 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/signup_parts.dart';
-import 'verify/phone_verify_screen.dart';
+import '../widgets/phone_field.dart';
+import 'signup/signup_flow.dart';
 
 /// Пока аккаунт, созданный через Google, не закончил регистрацию — вместо приложения
 /// показываем экран «Finish setting up». Обычные аккаунты (почта + пароль) его не видят.
@@ -33,9 +34,7 @@ class _FinishSignupScreenState extends State<FinishSignupScreen> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   final _phone = TextEditingController();
-  final _licence = TextEditingController();
   final _agencyName = TextEditingController();
-  final _firmNo = TextEditingController();
   String _role = 'seeker';
   bool _consent = false;
   bool _dataConsent = false; // хранение данных за пределами Замбии — отдельное согласие
@@ -51,7 +50,7 @@ class _FinishSignupScreenState extends State<FinishSignupScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _licence, _agencyName, _firmNo]) {
+    for (final c in [_name, _phone, _agencyName]) {
       c.dispose();
     }
     super.dispose();
@@ -77,15 +76,16 @@ class _FinishSignupScreenState extends State<FinishSignupScreen> {
             role: _role == 'agency' ? 'agent' : _role,
             fullName: _name.text.trim(),
             phone: _role == 'seeker' ? '' : _phone.text.trim(),
-            licenceNo: _role == 'agent' || _role == 'agency' ? _licence.text.trim() : null,
+            licenceNo: null,
             termsAccepted: _consent,
             marketing: _marketing,
           );
       if (_role == 'agency' && mounted) {
-        await context.read<AppState>().repo.createAgency(name: _agencyName.text.trim(), firmLicenceNo: _firmNo.text.trim());
+        await context.read<AppState>().repo.createAgency(name: _agencyName.text.trim(), firmLicenceNo: '');
       }
-      // как после обычной регистрации — предлагаем сразу подтвердить телефон (можно пропустить); ищущим жильё не нужно
-      if (_role != 'seeker') nav.push(MaterialPageRoute(builder: (_) => const PhoneVerifyScreen(afterSignup: true)));
+      if (mounted) context.read<AppState>().repo.trackClick('app_signup_done');
+      // 052: как после обычной регистрации — номер (можно позже) и «Готово» со следующим шагом
+      nav.push(MaterialPageRoute(builder: (_) => SignupNextScreen(role: _role, askPhone: _role != 'seeker')));
     } on AppException catch (e) {
       if (mounted) showSnack(context, e.message);
     } catch (e) {
@@ -129,29 +129,26 @@ class _FinishSignupScreenState extends State<FinishSignupScreen> {
               const SizedBox(height: 18),
               if (_role != 'seeker') ...[
                 const FieldLabel('Phone', required: true),
+                PhoneField(controller: _phone),
+                const SizedBox(height: 18),
+              ],
+              // 052: лицензию ZIEA и номер фирмы — потом, в профиле
+              if (_role == 'agency') ...[
+                const FieldLabel('Agency name', required: true),
                 TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(hintText: '+260 …'),
-                  validator: (v) => (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9 ? 'Enter a valid phone' : null,
+                  controller: _agencyName,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(hintText: 'e.g. Copper Homes Realty'),
+                  validator: (v) => (v ?? '').trim().length < 2 ? 'Enter the agency name' : null,
                 ),
                 const SizedBox(height: 18),
               ],
-              if (_role == 'agency') AgencyFields(name: _agencyName, firmNo: _firmNo),
-              if (_role == 'agent' || _role == 'agency') ...[
-                FieldLabel(_role == 'agency' ? 'Your personal ZIEA number' : 'ZIEA registration number', optional: true),
-                TextFormField(
-                  controller: _licence,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(hintText: 'e.g. ZIEA-1234 — or leave empty'),
-                  validator: (v) => (v ?? '').trim().length > 40 ? 'Too long' : null,
-                ),
-                const SizedBox(height: 6),
-                const Text(kLicenceHint, style: TextStyle(fontSize: 12, color: Zc.grey, height: 1.35)),
-                const SizedBox(height: 18),
-              ],
-              ConsentCheck(value: _consent, onChanged: (v) => setState(() => _consent = v)),
-                DataConsentCheck(value: _dataConsent, onChanged: (v) => setState(() => _dataConsent = v)),
+              AgreeAllCheck(
+                  value: _consent && _dataConsent,
+                  onChanged: (v) => setState(() {
+                        _consent = v;
+                        _dataConsent = v;
+                      })),
               MarketingCheck(value: _marketing, onChanged: (v) => setState(() => _marketing = v)),
               const SizedBox(height: 30),
               PrimaryButton(label: 'Continue', loading: _loading, onPressed: _submit, width: double.infinity),

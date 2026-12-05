@@ -1115,6 +1115,10 @@ class DemoRepository implements Repository {
           required String email, required String fullName}) async =>
       throw AppException('Not available in demo');
   @override
+  Future<bool> phoneSignup({required String code, required String secret, required String email,
+          required String fullName, required String role, String? agencyName, bool marketing = false}) async =>
+      throw AppException('Sign-up with WhatsApp works on the live site.');
+  @override
   Future<({bool pending, String? email})> myEmailCheck() async => (pending: false, email: null);
   @override
   Future<String> sendEmailCheck() async => throw AppException('Not available in demo');

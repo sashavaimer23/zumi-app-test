@@ -23,6 +23,7 @@ import '../../widgets/trust.dart';
 import '../verify/get_verified_screen.dart';
 import '../verify/phone_verify_screen.dart';
 import '../../widgets/zicons.dart';
+import '../../widgets/phone_field.dart';
 
 /// Подача объявления в 5 шагов (макеты «постинг 1–5»).
 /// Лимиты: агент 5 бесплатных объявлений, собственник 2 (настраивается в таблице role_limits).
@@ -874,11 +875,7 @@ class _PostWizardState extends State<PostWizard> {
         const SizedBox(height: 10),
         _NearbyPicker(value: _d.nearby, onChanged: (m) => setState(() => _d.nearby = m)),
         _label('Contact number'),
-        TextField(
-          controller: _phone,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(hintText: 'Your number'),
-        ),
+        PhoneField(controller: _phone, required: false),
         const SizedBox(height: 36),
         const Text('Listing preview', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w500, color: Zc.text)),
         const SizedBox(height: 14),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/phone_field.dart';
+
 import '../config.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -479,10 +481,7 @@ Future<bool?> showAgencyEditor(BuildContext context, {AgencyPage? a}) {
             ),
             if (a != null) ...[
               const SizedBox(height: 12),
-              TextField(
-                  controller: phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Office phone')),
+              PhoneField(controller: phone, label: 'Office phone', required: false),
               const SizedBox(height: 12),
               TextField(
                 controller: about,

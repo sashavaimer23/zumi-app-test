@@ -187,6 +187,48 @@ class DataConsentCheck extends StatelessWidget {
       ]);
 }
 
+/// 052: одна обязательная галочка вместо двух — условия, политика и хранение данных вне Замбии
+/// (на сервер по-прежнему уходят оба согласия с датой)
+class AgreeAllCheck extends StatelessWidget {
+  const AgreeAllCheck({super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  Widget _link(BuildContext context, String text, LegalDoc doc) => GestureDetector(
+        onTap: () => openLegal(context, doc),
+        child: Text(text, style: const TextStyle(fontSize: 13, color: Zc.green, decoration: TextDecoration.underline)),
+      );
+
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Checkbox(value: value, activeColor: Zc.orange, onChanged: (v) => onChanged(v ?? false)),
+        Expanded(
+          child: GestureDetector(
+            onTap: () => onChanged(!value),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text.rich(
+                TextSpan(style: const TextStyle(fontSize: 13, color: Zc.text, height: 1.4), children: [
+                  const TextSpan(text: 'I agree to the '),
+                  WidgetSpan(
+                      alignment: PlaceholderAlignment.baseline,
+                      baseline: TextBaseline.alphabetic,
+                      child: _link(context, 'Terms', LegalDoc.terms)),
+                  const TextSpan(text: ' and '),
+                  WidgetSpan(
+                      alignment: PlaceholderAlignment.baseline,
+                      baseline: TextBaseline.alphabetic,
+                      child: _link(context, 'Privacy Policy', LegalDoc.privacy)),
+                  const TextSpan(text: ', and that Zumi keeps my data on trusted cloud servers outside Zambia.'),
+                  const TextSpan(text: ' *', style: TextStyle(color: Zc.orange, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ]);
+}
+
 /// Новости и предложения — по желанию, по умолчанию выключено
 class MarketingCheck extends StatelessWidget {
   const MarketingCheck({super.key, required this.value, required this.onChanged});
@@ -200,7 +242,7 @@ class MarketingCheck extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.only(top: 12),
             child: Text(
-              'Send me Zumi news and offers by WhatsApp or email (optional). '
+              'Send me Zumi news and offers by email (optional). '
               'You can turn this off any time in Settings.',
               style: TextStyle(fontSize: 13, color: Zc.text),
             ),

@@ -1238,4 +1238,59 @@ select zt.ok('051: email confirmed — alerts can go out now',
 select zt.ok('051: unconfirmed emails get no alerts',
   position('email_check_pending' in pg_get_functiondef('public.email_due(int)'::regprocedure)) > 0);
 
+-- ---------- 052: регистрация без ожидания письма + через WhatsApp ----------
+reset role;
+insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data, raw_app_meta_data) values
+ ('a0000000-0000-0000-0000-00000000c521', 'new52@x.zm', now(), '{"full_name":"New Seeker","role":"seeker","terms_accepted":true}', '{"provider":"email"}'),
+ ('a0000000-0000-0000-0000-00000000c522', 'google52@x.zm', now(), '{"full_name":"G User"}', '{"provider":"google"}');
+select zt.ok('052: email sign-up — signed in, email to confirm later',
+  (select email_check_pending from profiles where id = 'a0000000-0000-0000-0000-00000000c521'));
+select zt.ok('052: Google sign-up — email already confirmed by Google',
+  (select not email_check_pending from profiles where id = 'a0000000-0000-0000-0000-00000000c522'));
+select zt.ok('052: unconfirmed email — no free numbers yet',
+  public._reveal_allowance('a0000000-0000-0000-0000-00000000c521') = 0);
+update auth.users set email_confirmed_at = null where id = 'a0000000-0000-0000-0000-00000000c521';
+update auth.users set email_confirmed_at = now() where id = 'a0000000-0000-0000-0000-00000000c521';
+select zt.ok('052: link from the Supabase email also confirms it',
+  (select not email_check_pending from profiles where id = 'a0000000-0000-0000-0000-00000000c521')
+  and public._reveal_allowance('a0000000-0000-0000-0000-00000000c521') = 3);
+-- через WhatsApp: новый номер
+set role anon;
+create temp table t52s as select public.start_phone_login('whatsapp', 'signup') as j;
+create temp table t52t as select public.start_phone_login('whatsapp', 'signup') as j;
+reset role;
+select zt.ok('052: sign-up code has no SMS option', (select j->>'sms_number' from t52s) is null);
+select zt.ok('052: WhatsApp message accepted for sign-up',
+  public.confirm_whatsapp_code('Zumi code ' || (select j->>'code' from t52s), '260977000521') = 'claim_ok');
+select zt.ok('052: browser sees the number confirmed',
+  public.phone_login_status((select j->>'code' from t52s), (select j->>'secret' from t52s)) = 'phone_ok');
+select zt.ok('052: check returns the number, no existing account',
+  (select (j->>'phone') = '+260977000521' and (j->>'user_id') is null
+     from (select public.phone_signup_check((select j->>'code' from t52s), (select j->>'secret' from t52s)) as j) x));
+select zt.err('052: wrong secret does not pass', 'CODE_EXPIRED',
+  format('select public.phone_signup_check(%L, %L)', (select j->>'code' from t52s), 'x'));
+insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data, raw_app_meta_data) values
+ ('a0000000-0000-0000-0000-00000000c523', 'wa52@x.zm', now(), '{"full_name":"WA Agent","role":"agent","terms_accepted":true}', '{"provider":"email"}');
+select public.phone_signup_finish('a0000000-0000-0000-0000-00000000c523', '+260977000521', (select j->>'code' from t52s));
+select zt.ok('052: WhatsApp sign-up — number confirmed at once, email later',
+  (select phone_verified_at is not null and phone_verify_channel = 'whatsapp' and role = 'agent' and email_check_pending
+     from profiles where id = 'a0000000-0000-0000-0000-00000000c523'));
+select zt.err('052: the code works only once', 'CODE_EXPIRED',
+  format('select public.phone_signup_check(%L, %L)', (select j->>'code' from t52s), (select j->>'secret' from t52s)));
+-- тот же номер ещё раз → это вход в существующий аккаунт
+select public.confirm_whatsapp_code('Zumi code ' || (select j->>'code' from t52t), '260977000521');
+select zt.ok('052: number that already has an account — server sees that account',
+  (public.phone_signup_check((select j->>'code' from t52t), (select j->>'secret' from t52t))->>'user_id')
+    = 'a0000000-0000-0000-0000-00000000c523');
+select zt.ok('052: only the server function may create accounts',
+  not has_function_privilege('anon', 'public.phone_signup_check(text,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.phone_signup_finish(uuid,text,text)', 'execute'));
+-- шаги регистрации считаются
+set role anon;
+select public.track_click('app_signup_open', null, 'dev52');
+select public.track_click('app_signup_done', null, 'dev52');
+reset role;
+select zt.ok('052: sign-up steps are counted',
+  (select count(*) from signup_report() where step like 'Sign-up%') >= 2);
+
 select zt.ok('ALL CHECKS PASSED', true);
