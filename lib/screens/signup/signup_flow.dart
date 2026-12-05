@@ -639,6 +639,8 @@ class _SignupFlowState extends State<SignupFlow> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // настройки (номер WhatsApp Zumi) приходят с сервера чуть позже — перестроиться, когда придут
+    context.select<AppState, String?>((_) => Features.waVerifyNumber);
     final Widget body = _code != null ? _waitView() : (_step == 0 ? _roleStep() : _accountStep());
     return Scaffold(
       appBar: widget.embedded && _step == 0

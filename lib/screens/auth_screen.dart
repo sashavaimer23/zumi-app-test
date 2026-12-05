@@ -267,6 +267,7 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     }
     final demo = context.read<AppState>().repo.isDemo;
+    context.select<AppState, String?>((_) => Features.waVerifyNumber); // кнопка WhatsApp — когда придут настройки
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(),
       body: SafeArea(
