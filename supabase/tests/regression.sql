@@ -1293,4 +1293,23 @@ reset role;
 select zt.ok('052: sign-up steps are counted',
   (select count(*) from signup_report() where step like 'Sign-up%') >= 2);
 
+-- ---------- 053: чужая история интересов закрыта, своя подстройка работает ----------
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select public.track_interest('d0000000-0000-4000-8000-000000000050', 'view', 'b0000000-0000-0000-0000-0000000000a1', null);
+select zt.ok('053: guest still gets own interests (personalization works)',
+  (select public.my_interests('d0000000-0000-4000-8000-000000000050') is not null));
+select zt.ok('053: guest still gets For you (no error)',
+  (select count(*) >= 0 from public.recommend_for_me('d0000000-0000-4000-8000-000000000050', 5)));
+select zt.err('053: guest cannot read someone else''s interest profile', 'permission denied',
+  'select public._interest_profile(''a0000000-0000-0000-0000-0000000000f1'', null)');
+select zt.err('053: guest cannot read someone else''s interest rows', 'permission denied',
+  'select * from public._interest_rows(''a0000000-0000-0000-0000-0000000000f1'', null)');
+reset role;
+set role authenticated;
+select zt.err('053: signed-in user cannot read someone else''s interest profile', 'permission denied',
+  'select public._interest_profile(''a0000000-0000-0000-0000-0000000000f1'', null)');
+reset role;
+
 select zt.ok('ALL CHECKS PASSED', true);
